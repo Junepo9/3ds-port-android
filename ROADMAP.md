@@ -3,6 +3,16 @@
 Each milestone has a **pass condition** — something observable, not a feeling. If a milestone
 fails its condition, that gets written down too.
 
+## Where this stands right now (0.2-core)
+
+- `tools/test-core.sh` and the `Build APK` workflow exist: every push self-tests the loader,
+  builds a signed APK, writes a run summary and uploads the APK as an artifact.
+- The loader stage is real code in `app/java/com/junepo9/ports3ds/core/`: NCSD partition table,
+  NCCH header, exheader flag, ExeFS section list. It is self-tested against a synthetic image,
+  so a parsing bug fails CI before an APK is produced.
+- Everything below the loader — both CPUs, memory map, GPU, DSP — is still unbuilt. No game
+  boots yet, and the app says so on screen instead of pretending.
+
 ---
 
 ## M0 — Fork and build (target: 2–4 weeks)
@@ -15,6 +25,27 @@ fails its condition, that gets written down too.
 **Pass condition:** the app launches on a real Android 10 device, boots a self-dumped title past
 the title screen, and does not crash on a 10-minute run.
 **Pass condition:** `./gradlew assembleDebug` succeeds from a clean clone on a machine that is not mine.
+
+**Progress:** CI builds and self-tests a signed APK on every push, and a manual run can install
+and launch it on an Android 10 emulator. The Azahar fork itself has not started.
+
+### M0.5 — Core skeleton before the fork (in progress)
+
+The loader is written here rather than copied, so the boundary between "our code" and "upstream
+code" is clear when the fork lands:
+
+| Stage | State |
+| --- | --- |
+| NCSD → NCCH → ExeFS parsing, `.code` location | done, self-tested in CI |
+| Boot-blocker report (encrypted, no `.code`, wrong container) | done |
+| ARM11 interpreter (2 cores, 268 MHz, Thumb-2) | next |
+| ARM9 interpreter | not started |
+| Memory map, MMU, FCRAM/VRAM | not started |
+| PICA200 command stream, shaders | not started |
+| DSP audio | not started |
+
+**Pass condition for the interpreter:** a unit test executes a handful of real Thumb-2
+instructions and a branch loop with the expected register values.
 
 ---
 
