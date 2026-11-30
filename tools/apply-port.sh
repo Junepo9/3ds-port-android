@@ -121,6 +121,61 @@ elif assert_block in config:
     print("config.cpp patched: a setting without an Android default no longer aborts the core")
 else:
     sys.exit("could not find the default-config assertion in config.cpp; upstream changed it")
+
+# --- core: actually tell the core where its user directory is
+# FileUtil::SetCurrentDir() only chdir()s; it never records the directory as the user path. With no
+# user path, FileUtil::SetUserPath() falls back to "/" on Android (see file_util.cpp), so config/,
+# log/, shader/, sysdata/ and sdmc/ all resolve against the read-only filesystem root. The result:
+# no azahar_log.txt, no config.ini, no disk shader cache and no system files — a boot can fail
+# with nothing at all to read, which is exactly what happened on the phone.
+native_cpp = os.path.join(core_root, "src/android/app/src/main/jni/native.cpp")
+native = open(native_cpp).read()
+
+old_set_dir = """                                                              jstring j_directory) {
+    FileUtil::SetCurrentDir(GetJString(env, j_directory));
+}"""
+new_set_dir = """                                                              jstring j_directory) {
+    const std::string directory = GetJString(env, j_directory);
+    FileUtil::SetCurrentDir(directory);
+    // 3DS PORT: also record it as the user path. SetCurrentDir only chdir()s, so without this
+    // every user subdirectory (config, log, shader, sysdata, sdmc) resolves against "/" on
+    // Android, where the app cannot write.
+    FileUtil::SetUserPath(directory);
+}"""
+
+if "FileUtil::SetUserPath(directory);" in native:
+    print("native.cpp already patched: user directory is recorded")
+elif old_set_dir in native:
+    open(native_cpp, "w").write(native.replace(old_set_dir, new_set_dir, 1))
+    print("native.cpp patched: the core's user directory is recorded, not just chdir'd to")
+else:
+    sys.exit("could not find setUserDirectory in native.cpp; upstream changed it")
+
+# SetUserPath() populates the first run of paths with emplace(), which never overwrites. If the
+# core touched a path before our directory arrived, that first-run "/log" would stick, so let a
+# later SetUserPath() replace what is already there.
+file_util_cpp = os.path.join(core_root, "src/common/file_util.cpp")
+file_util = open(file_util_cpp).read()
+if "g_paths.insert_or_assign(UserPath::" in file_util:
+    print("file_util.cpp already patched: user paths can be replaced")
+else:
+    assignments = file_util.count("g_paths.emplace(UserPath::")
+    if assignments < 10:
+        sys.exit(f"only {assignments} user paths found in file_util.cpp; upstream changed it")
+    open(file_util_cpp, "w").write(
+        file_util.replace("g_paths.emplace(UserPath::", "g_paths.insert_or_assign(UserPath::"))
+    print(f"file_util.cpp patched: {assignments} user paths can now be replaced")
+
+# --- manifest: a 3DS game plus the JIT needs more than the default heap
+manifest = open(manifest_path).read()
+if 'android:largeHeap="true"' in manifest:
+    print("manifest already patched: large heap")
+else:
+    patched = manifest.replace("<application", '<application\n        android:largeHeap="true"', 1)
+    if patched == manifest:
+        sys.exit("could not find <application in AndroidManifest.xml")
+    open(manifest_path, "w").write(patched)
+    print("manifest patched: large heap for the emulated 3DS memory")
 PY
 
 echo "port applied to $core"
