@@ -1,0 +1,110 @@
+name: Port smoke test
+
+# Installs the native APK on an Android 10 emulator, launches our screen and proves it is the
+# focused activity. Fails loudly (with logcat) instead of screenshotting whatever is on screen.
+#
+# Runs after every "Native core (Azahar fork)" build, or by hand against any earlier run's APK.
+
+on:
+  workflow_run:
+    workflows: ["Native core (Azahar fork)"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      apk_run_id:
+        description: "Run id that produced the 3ds-port-native-apk artifact (blank = latest)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  smoke:
+    name: Install and launch the 3DS PORT screen
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve the run that built the APK
+        id: src
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_run" ]; then
+            run_id="${{ github.event.workflow_run.id }}"
+          else
+            run_id="${{ inputs.apk_run_id }}"
+          fi
+          if [ -z "$run_id" ]; then
+            run_id=$(curl -fsSL -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+              "https://api.github.com/repos/${{ github.repository }}/actions/artifacts?name=3ds-port-native-apk&per_page=1" \
+              | python3 -c "import sys,json;print(json.load(sys.stdin)['artifacts'][0]['workflow_run']['id'])")
+          fi
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          echo "using APK from run $run_id"
+
+      - name: Download the APK
+        uses: actions/download-artifact@v4
+        with:
+          name: 3ds-port-native-apk
+          path: out
+          run-id: ${{ steps.src.outputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Boot emulator, install, launch, verify focus
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 29
+          target: default
+          arch: x86_64
+          disable-animations: true
+          script: |
+            set -o pipefail
+
+            adb install -r out/3ds-port-native.apk 2>&1 | tee install.txt
+            grep -q "Success" install.txt || { echo "::error::install failed"; exit 1; }
+
+            adb logcat -c
+            adb shell am start -W -n com.junepo9.ports3ds/com.junepo9.ports3ds.PortActivity 2>&1 | tee start.txt
+            sleep 20
+
+            adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' | tee focus.txt || true
+            adb shell dumpsys activity activities | grep -E 'ResumedActivity|topResumedActivity' | tee -a focus.txt || true
+            adb shell pidof com.junepo9.ports3ds > pid.txt 2>&1 || true
+            echo "pid: $(cat pid.txt)"
+
+            adb exec-out screencap -p > port-launch.png
+            adb logcat -d > logcat.txt
+
+            echo "--- crash lines ---"
+            grep -nE "FATAL EXCEPTION|AndroidRuntime: |UnsatisfiedLink|NoClassDefFound|ClassNotFound" logcat.txt | head -40 || true
+            grep -A 25 "FATAL EXCEPTION" logcat.txt | head -60 || true
+
+            if ! grep -q "com.junepo9.ports3ds/com.junepo9.ports3ds.PortActivity" focus.txt; then
+              echo "::error::our screen is not the focused activity"
+              exit 1
+            fi
+            echo "our screen is focused"
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: port-smoke-evidence
+          path: |
+            port-launch.png
+            logcat.txt
+            focus.txt
+            start.txt
+            install.txt
+            pid.txt
+          if-no-files-found: warn

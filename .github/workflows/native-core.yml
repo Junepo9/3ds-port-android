@@ -147,45 +147,5 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-  port-smoke:
-    name: Install and launch the 3DS PORT screen
-    needs: native-apk
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Download the APK
-        uses: actions/download-artifact@v4
-        with:
-          name: 3ds-port-native-apk
-          path: out
-
-      - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
-            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
-      - name: Boot emulator, install, launch our screen, screenshot
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 29
-          target: default
-          arch: x86_64
-          disable-animations: true
-          script: |
-            adb install -r out/3ds-port-native.apk
-            adb shell am start -W -n com.junepo9.ports3ds/com.junepo9.ports3ds.PortActivity
-            sleep 20
-            adb exec-out screencap -p > port-launch.png
-            adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' | head -4
-            adb shell pidof com.junepo9.ports3ds || (echo "process not running; log:"; adb logcat -d | grep -iE "portactivity|azahar|citra|AndroidRuntime" | tail -80)
-
-      - name: Upload the screenshot
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: port-launch-screenshot
-          path: port-launch.png
-          if-no-files-found: warn
+# The install/launch check lives in .github/workflows/port-smoke.yml: it runs when this workflow
+# finishes and fails unless com.junepo9.ports3ds.PortActivity is the focused activity.
