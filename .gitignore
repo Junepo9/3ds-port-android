@@ -17,6 +17,10 @@ local.properties
 .externalNativeBuild/
 cmake-build-*/
 
+# Local signing key: never commit this
+keystore.jks
+*.jks
+
 # Never commit game data or keys
 *.3ds
 *.3dsx

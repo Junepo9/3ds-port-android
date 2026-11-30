@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">3DS Port</string>
+    <string name="title">3DS PORT</string>
+    <string name="subtitle">Android 10+ · 64-bit · native frontend</string>
+    <string name="status_idle">Emulator core: not installed in this build</string>
+    <string name="pick">Select game file</string>
+    <string name="info">Device report</string>
+    <string name="close">Close</string>
+</resources>
