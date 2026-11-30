@@ -10,8 +10,9 @@
 //
 // Controls: analog circle pad, analog C-stick, D-pad, A/B/X/Y, L/R, Select/Start.
 // Everything that is not a game control lives behind the gear button in the top right: pick a
-// game, start/stop the core, the screen layout (both 3DS screens or one), and the core's log —
-// which the app shows by itself when a boot does not get anywhere, and can share out of the app.
+// game, start/stop the core, the screen layout (both 3DS screens or one), the renderer and the
+// speed settings (resolution, disk shader cache, VSync), importing the core's system files, and
+// the log — which the app shows by itself when a boot does not get anywhere.
 
 package com.junepo9.ports3ds
 
@@ -41,20 +42,30 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import java.io.BufferedInputStream
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.zip.ZipInputStream
 import kotlin.math.hypot
 import org.citra.citra_emu.NativeLibrary
 
 class PortActivity : Activity(), SurfaceHolder.Callback {
     private companion object {
         const val REQ_GAME = 1002
+        const val REQ_SYSDATA = 1003
 
-        /** How much of the core log the log screen loads; the file itself is untouched. */
+        /** How much of each log the log screen loads; the files themselves are untouched. */
         const val LOG_TAIL_LINES = 400
 
         // Settings::LayoutOption as the core's Android build sees it (see jni/default_ini.h).
         const val LAYOUT_DUAL = 0   // both screens, stacked vertically
         const val LAYOUT_SINGLE = 1 // one screen at a time
+
+        // Settings::GraphicsAPI: 1 = OpenGL ES, 2 = Vulkan (the core's own default).
+        const val GPU_OPENGL = 1
+        const val GPU_VULKAN = 2
 
         val TEAL = 0xFF26C4A0.toInt()
         val PANEL = 0xF0101418.toInt()
@@ -65,10 +76,15 @@ class PortActivity : Activity(), SurfaceHolder.Callback {
 
     private lateinit var status: TextView
     private lateinit var detail: TextView
+    private lateinit var perf: TextView
     private lateinit var surfaceView: SurfaceView
     private lateinit var dualButton: TextView
     private lateinit var singleButton: TextView
     private lateinit var gearButton: TextView
+    private lateinit var gpuButton: TextView
+    private lateinit var resButton: TextView
+    private lateinit var cacheButton: TextView
+    private lateinit var vsyncButton: TextView
     private lateinit var settingsOverlay: FrameLayout
     private lateinit var logOverlay: FrameLayout
     private lateinit var logText: TextView
@@ -80,6 +96,16 @@ class PortActivity : Activity(), SurfaceHolder.Callback {
     private var userDir: File? = null
     private var layoutMode = LAYOUT_DUAL
     private var screensSwapped = false
+
+    // Performance settings, written into the core as defaults on every boot. They are the ones
+    // that decide whether this phone holds the 3DS's own 30 fps: the renderer, the resolution it
+    // draws at, and whether compiled shaders are kept on disk instead of being rebuilt (which is
+    // what stutters) every time the game shows something new.
+    private var gpuApi = GPU_VULKAN
+    private var resScale = 1
+    private var shaderCache = true
+    private var vsync = false
+    private var fpsPoll: Runnable? = null
 
     /** The core only has an input handler between boot and shutdown; guard every event with it. */
     private val inputReady: Boolean
@@ -150,6 +176,15 @@ class PortActivity : Activity(), SurfaceHolder.Callback {
         }
         bar.addView(detail)
 
+        perf = TextView(this).apply {
+            text = ""
+            setTextColor(TEAL)
+            textSize = 10f
+            typeface = Typeface.MONOSPACE
+            maxLines = 1
+        }
+        bar.addView(perf)
+
         content.addView(bar, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
@@ -181,6 +216,7 @@ class PortActivity : Activity(), SurfaceHolder.Callback {
 
         setContentView(root)
         updateModeButtons()
+        updatePerfButtons()
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
@@ -203,6 +239,13 @@ class PortActivity : Activity(), SurfaceHolder.Callback {
         return view
     }
 
+    private fun row(vararg views: View): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            isMotionEventSplittingEnabled = true
+            views.forEach { addView(it) }
+        }
+
     // ------------------------------------------------------- settings overlay
 
     private fun panel(title: String): LinearLayout {
@@ -224,15 +267,6 @@ class PortActivity : Activity(), SurfaceHolder.Callback {
         return box
     }
 
-    private fun buttonRow(first: View, second: View, third: View): LinearLayout =
-        LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            isMotionEventSplittingEnabled = true
-            addView(first)
-            addView(second)
-            addView(third)
-        }
-
     private fun buildSettingsOverlay(): FrameLayout {
         val overlay = FrameLayout(this).apply {
             setBackgroundColor(0xCC000000.toInt())
@@ -245,17 +279,31 @@ class PortActivity : Activity(), SurfaceHolder.Callback {
         dualButton = actionButton("Dual") { setLayoutMode(LAYOUT_DUAL) }
         singleButton = actionButton("Single") { setLayoutMode(LAYOUT_SINGLE) }
 
-        box.addView(buttonRow(
+        box.addView(row(
             actionButton("Game") { hideSettings(); pickGame() },
             actionButton("Start") { hideSettings(); startCore() },
             actionButton("Stop") { hideSettings(); stopCore() }
         ))
-        box.addView(buttonRow(
+        box.addView(row(
             dualButton,
             singleButton,
             actionButton("Swap") { toggleSwap() }
         ))
-        box.addView(buttonRow(
+
+        // Speed: the three settings that decide whether the phone holds 30 fps.
+        gpuButton = actionButton("GPU: Vulkan") { toggleGpu() }
+        resButton = actionButton("Res: 1x") { toggleResolution() }
+        cacheButton = actionButton("Cache: on") { toggleShaderCache() }
+        box.addView(row(gpuButton, resButton, cacheButton))
+
+        vsyncButton = actionButton("Vsync: off") { toggleVsync() }
+        box.addView(row(
+            vsyncButton,
+            actionButton("Sysdata") { hideSettings(); pickSysdata() },
+            actionButton("Clear cache") { clearShaderCache() }
+        ))
+
+        box.addView(row(
             actionButton("Log") { showLog() },
             actionButton("Share") { shareLog() },
             actionButton("Close") { hideSettings() }
@@ -277,7 +325,7 @@ class PortActivity : Activity(), SurfaceHolder.Callback {
             setOnClickListener { hideLog() }
         }
 
-        val box = panel("core log · azahar_log.txt")
+        val box = panel("core log")
         logText = TextView(this).apply {
             setTextColor(0xFFB9C6C2.toInt())
             textSize = 9f
@@ -291,7 +339,7 @@ class PortActivity : Activity(), SurfaceHolder.Callback {
         }
         box.addView(scroller, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        box.addView(buttonRow(
+        box.addView(row(
             actionButton("Share") { shareLog() },
             actionButton("Reload") { logText.text = readLog(LOG_TAIL_LINES) },
             actionButton("Close") { hideLog() }
@@ -309,6 +357,7 @@ class PortActivity : Activity(), SurfaceHolder.Callback {
         } else {
             logOverlay.visibility = View.GONE
             updateModeButtons()
+            updatePerfButtons()
             settingsOverlay.visibility = View.VISIBLE
         }
     }
@@ -327,35 +376,206 @@ class PortActivity : Activity(), SurfaceHolder.Callback {
         logOverlay.visibility = View.GONE
     }
 
-    // --------------------------------------------------------------- core log
+    // ------------------------------------------------------------ speed settings
 
-    private fun logFile(): File? {
-        val dir = File(userDir ?: return null, "log")
-        val files = dir.listFiles() ?: return null
-        return files.firstOrNull { it.name == "azahar_log.txt" }
-            ?: files.maxByOrNull { it.lastModified() }
+    /**
+     * These settings are handed to the core as defaults, so they also survive a restart of the
+     * app and are re-applied on the next boot.
+     */
+    private fun applySetting(key: String, value: String) {
+        try {
+            NativeLibrary.addDefaultSetting(key, value)
+            NativeLibrary.reloadSettings()
+        } catch (t: Throwable) {
+            portLog("setting $key=$value failed: ${t.javaClass.simpleName}: ${t.message}")
+        }
     }
 
-    /** The tail of the core's own log, unchanged — that is what the core wrote during the boot. */
-    private fun readLog(maxLines: Int): String {
-        val dir = userDir?.absolutePath?.let { "$it/log" } ?: "(no user directory yet)"
-        val file = logFile() ?: return "no log file yet in $dir"
+    private fun toggleGpu() {
+        gpuApi = if (gpuApi == GPU_VULKAN) GPU_OPENGL else GPU_VULKAN
+        applySetting("graphics_api", gpuApi.toString())
+        updatePerfButtons()
+        setDetail(
+            if (gpuApi == GPU_VULKAN) "Vulkan renderer · press Stop then Start to use it"
+            else "OpenGL ES renderer · press Stop then Start to use it"
+        )
+    }
+
+    private fun toggleResolution() {
+        resScale = when (resScale) {
+            1 -> 2
+            2 -> 3
+            else -> 1
+        }
+        applySetting("resolution_factor", resScale.toString())
+        updatePerfButtons()
+        setDetail(
+            if (resScale == 1) "native 400×240 · the fastest, and what keeps 30 fps"
+            else "${resScale}× upscaled · sharper, heavier on the GPU"
+        )
+    }
+
+    private fun toggleShaderCache() {
+        shaderCache = !shaderCache
+        applySetting("use_disk_shader_cache", if (shaderCache) "1" else "0")
+        updatePerfButtons()
+        setDetail(
+            if (shaderCache) "disk shader cache on · compiled shaders are kept, so the game stops stuttering"
+            else "disk shader cache off · expect stutter when new effects appear"
+        )
+    }
+
+    private fun toggleVsync() {
+        vsync = !vsync
+        applySetting("use_vsync", if (vsync) "1" else "0")
+        updatePerfButtons()
+        setDetail(if (vsync) "VSync on · no tearing, a little more input delay" else "VSync off · lowest input delay")
+    }
+
+    private fun updatePerfButtons() {
+        ui.post {
+            if (::gpuButton.isInitialized) {
+                gpuButton.text = "GPU: " + if (gpuApi == GPU_VULKAN) "Vulkan" else "OpenGL"
+            }
+            if (::resButton.isInitialized) resButton.text = "Res: ${resScale}x"
+            if (::cacheButton.isInitialized) {
+                cacheButton.text = "Cache: " + if (shaderCache) "on" else "off"
+            }
+            if (::vsyncButton.isInitialized) {
+                vsyncButton.text = "Vsync: " + if (vsync) "on" else "off"
+            }
+        }
+    }
+
+    /** Every compiled shader the core has stored for this game, thrown away on request. */
+    private fun clearShaderCache() {
+        val dir = File(userDir ?: return, "shader")
+        val freed = dirSize(dir)
+        deleteTree(dir)
+        portLog("cleared the shader cache: ${freed / 1024} KB")
+        setDetail("shader cache cleared · ${freed / 1024} KB · it builds up again as you play")
+    }
+
+    private fun dirSize(file: File): Long =
+        if (file.isDirectory) {
+            (file.listFiles() ?: emptyArray<File>()).sumOf { dirSize(it) }
+        } else {
+            file.length()
+        }
+
+    private fun deleteTree(file: File) {
+        if (file.isDirectory) {
+            file.listFiles()?.forEach { deleteTree(it) }
+        }
+        file.delete()
+    }
+
+    // ------------------------------------------------------------- fps readout
+
+    private fun startFpsPoll() {
+        stopFpsPoll()
+        val tick = object : Runnable {
+            override fun run() {
+                if (!coreStarted) {
+                    perf.text = ""
+                    return
+                }
+                val line = try {
+                    val stats = NativeLibrary.getPerfStats()
+                    if (stats.size >= 3 && stats[1] > 0.0) {
+                        String.format(
+                            Locale.US, "%.0f fps · %.0f%% speed · %s · %dx",
+                            stats[1], stats[2] * 100.0,
+                            if (gpuApi == GPU_VULKAN) "Vulkan" else "OpenGL", resScale
+                        )
+                    } else {
+                        ""
+                    }
+                } catch (_: Throwable) {
+                    ""
+                }
+                perf.text = line
+                ui.postDelayed(this, 1000L)
+            }
+        }
+        fpsPoll = tick
+        ui.postDelayed(tick, 1000L)
+    }
+
+    private fun stopFpsPoll() {
+        fpsPoll?.let { ui.removeCallbacks(it) }
+        fpsPoll = null
+        perf.text = ""
+    }
+
+    // --------------------------------------------------------------- core log
+
+    /**
+     * Two files live in `<user dir>/log`: the core's own `azahar_log.txt`, and `port_log.txt`,
+     * which this screen writes so there is always a record of what the app asked the core to do
+     * even when the core dies before it writes anything itself.
+     */
+    private fun coreLogFile(): File? {
+        val dir = userDir ?: return null
+        return File(dir, "log/azahar_log.txt")
+    }
+
+    private fun portLogFile(): File = File(userDir ?: filesDir, "log/port_log.txt")
+
+    private fun portLog(line: String) {
+        if (userDir == null) return
+        try {
+            val file = portLogFile()
+            file.parentFile?.mkdirs()
+            val stamp = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
+            file.appendText("$stamp $line\n")
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun tailOf(file: File?, maxLines: Int): String {
+        if (file == null || !file.isFile) return ""
         val lines = try {
             file.readLines()
         } catch (t: Throwable) {
             return "could not read ${file.absolutePath}: ${t.javaClass.simpleName}: ${t.message}"
         }
-        if (lines.isEmpty()) return "${file.name} is empty"
+        if (lines.isEmpty()) return "${file.name} is empty (0 bytes)"
         val tail = lines.takeLast(maxLines)
-        return "${file.name} · ${lines.size} lines · last ${tail.size}\n\n" +
-            tail.joinToString("\n")
+        return "${file.name} · ${lines.size} lines · last ${tail.size}\n" + tail.joinToString("\n")
+    }
+
+    private fun readLog(maxLines: Int): String {
+        val base = userDir ?: return "the app has not prepared its storage yet"
+        val logDir = File(base, "log")
+        val listing = try {
+            (logDir.listFiles() ?: emptyArray<File>())
+                .sortedBy { it.name }
+                .joinToString("\n") { "  ${it.name} · ${it.length()} B" }
+        } catch (_: Throwable) {
+            ""
+        }
+        val header = "user dir: ${base.absolutePath}\n" +
+            "${logDir.absolutePath}\n" +
+            if (listing.isEmpty()) "  (no files in it yet)" else listing
+
+        val port = tailOf(File(logDir, "port_log.txt"), maxLines)
+        val core = tailOf(File(logDir, "azahar_log.txt"), maxLines)
+
+        val parts = mutableListOf(header)
+        parts += if (port.isEmpty()) "port_log.txt: not written yet" else "port log\n$port"
+        parts += if (core.isEmpty()) {
+            "azahar_log.txt: not written yet"
+        } else {
+            "core log\n$core"
+        }
+        return parts.joinToString("\n\n")
     }
 
     /** The last line that names a failure, so the status bar can say why the boot stopped. */
     private fun lastErrorLine(): String? {
-        val file = logFile() ?: return null
         val lines = try {
-            file.readLines()
+            coreLogFile()?.takeIf { it.isFile }?.readLines() ?: return null
         } catch (_: Throwable) {
             return null
         }
@@ -629,7 +849,11 @@ class PortActivity : Activity(), SurfaceHolder.Callback {
         ui.post { detail.text = line }
     }
 
-    /** The core stores config, saves and system data in a user directory we own. */
+    /**
+     * The core stores config, logs, shaders, system files and saves in a user directory we own.
+     * `setUserDirectory` is what makes the core resolve all of those inside it — without it the
+     * core falls back to "/" on Android and silently writes nothing anywhere.
+     */
     private fun prepareStorage() {
         Thread({
             try {
@@ -638,17 +862,57 @@ class PortActivity : Activity(), SurfaceHolder.Callback {
                 userDir = dir
                 NativeLibrary.setUserDirectory(dir.absolutePath)
                 NativeLibrary.createLogFile()
-                // Our defaults for the render layout: the core's own Android default is a big top
-                // screen with a small bottom one, which hides the second screen in a phone corner.
+
+                // Render layout: the core's own Android default is a big top screen with a small
+                // bottom one, which hides the second screen in a phone corner.
                 NativeLibrary.addDefaultSetting("layout_option", layoutMode.toString())
+
+                // Speed defaults: native resolution, hardware shaders with the fast multiply,
+                // the disk shader cache on (compiled shaders persist between boots, which is what
+                // removes the stutter), VSync off and the frame limiter at the 3DS's own 100%.
+                NativeLibrary.addDefaultSetting("graphics_api", gpuApi.toString())
+                NativeLibrary.addDefaultSetting("resolution_factor", resScale.toString())
+                NativeLibrary.addDefaultSetting("use_hw_shader", "1")
+                NativeLibrary.addDefaultSetting("use_shader_jit", "1")
+                NativeLibrary.addDefaultSetting("shaders_accurate_mul", "0")
+                NativeLibrary.addDefaultSetting("use_disk_shader_cache", "1")
+                NativeLibrary.addDefaultSetting("async_shader_compilation", "1")
+                NativeLibrary.addDefaultSetting("disable_spirv_optimizer", "1")
+                NativeLibrary.addDefaultSetting("use_skip_duplicate_frames", "1")
+                NativeLibrary.addDefaultSetting("texture_sampling", "0")
+                NativeLibrary.addDefaultSetting("texture_filter", "0")
+                NativeLibrary.addDefaultSetting("use_vsync", "0")
+                NativeLibrary.addDefaultSetting("use_frame_limit", "1")
+                NativeLibrary.addDefaultSetting("frame_limit", "100")
+                NativeLibrary.addDefaultSetting("cpu_clock_percentage", "100")
+
                 NativeLibrary.createConfigFile()
                 NativeLibrary.reloadSettings()
+
+                // A game copied in an earlier session is still there; no need to pick it again.
+                val games = File(dir, "games").apply { mkdirs() }
+                gamePath = games.listFiles()
+                    ?.filter { it.isFile }
+                    ?.maxByOrNull { it.lastModified() }
+                    ?.absolutePath
+
                 storageReady = true
+                portLog("storage ready · user dir ${dir.absolutePath}")
+                portLog(
+                    "settings · gpu=$gpuApi res=${resScale}x shader-cache=1 vsync=0 " +
+                        "frame-limit=100"
+                )
+                gamePath?.let { portLog("game found on start: $it") }
+
                 setStatus("3DS PORT · core ready")
                 setDetail(
-                    "native core linked · user dir: ${dir.absolutePath}\n" +
-                        "put system files in ${dir.absolutePath}/sysdata, then Game"
+                    if (gamePath == null) {
+                        "native core linked · press the gear, then Game, to pick your .3ds"
+                    } else {
+                        "${File(gamePath!!).name} · ${File(gamePath!!).length() / (1024 * 1024)} MB"
+                    }
                 )
+                if (gamePath != null && surface != null) startCore()
             } catch (t: Throwable) {
                 setStatus("3DS PORT · core failed")
                 setDetail("${t.javaClass.simpleName}: ${t.message}")
@@ -665,13 +929,35 @@ class PortActivity : Activity(), SurfaceHolder.Callback {
         startActivityForResult(intent, REQ_GAME)
     }
 
+    /**
+     * The core's system files (`sysdata`: shared font and friends) cannot be dropped into
+     * `Android/data/…` from a file manager on modern Android, so they are imported here from a
+     * zip instead. A game that needs them stops at the boot screen without them.
+     */
+    private fun pickSysdata() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivityForResult(intent, REQ_SYSDATA)
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQ_GAME || resultCode != RESULT_OK) return
+        if (resultCode != RESULT_OK) return
         val uri: Uri = data?.data ?: return
-        setStatus("3DS PORT · file selected")
-        setDetail("copying the game into app storage…")
-        Thread({ copyGame(uri) }, "PortCopy").start()
+        when (requestCode) {
+            REQ_GAME -> {
+                setStatus("3DS PORT · file selected")
+                setDetail("copying the game into app storage…")
+                Thread({ copyGame(uri) }, "PortCopy").start()
+            }
+            REQ_SYSDATA -> {
+                setDetail("importing system files…")
+                Thread({ importSysdata(uri) }, "PortSysdata").start()
+            }
+        }
     }
 
     private fun copyGame(uri: Uri) {
@@ -688,19 +974,64 @@ class PortActivity : Activity(), SurfaceHolder.Callback {
                 contentResolver.openInputStream(uri)?.use { input -> input.copyTo(out, 1 shl 20) }
             }
             gamePath = target.absolutePath
+            portLog("game copied to ${target.absolutePath} · ${target.length()} bytes")
             setStatus("3DS PORT · game ready")
             setDetail("${target.name} · ${target.length() / (1024 * 1024)} MB\nbooting it now")
             startCore()
         } catch (t: Throwable) {
+            portLog("game copy failed: ${t.javaClass.simpleName}: ${t.message}")
             setStatus("3DS PORT · could not read that file")
             setDetail("${t.javaClass.simpleName}: ${t.message}")
         }
     }
 
+    private fun importSysdata(uri: Uri) {
+        val base = userDir
+        if (base == null) {
+            setDetail("storage is still starting up…")
+            return
+        }
+        val target = File(base, "sysdata").apply { mkdirs() }
+        var files = 0
+        try {
+            contentResolver.openInputStream(uri)?.use { raw ->
+                ZipInputStream(BufferedInputStream(raw)).use { zip ->
+                    while (true) {
+                        val entry = zip.nextEntry ?: break
+                        if (!entry.isDirectory) {
+                            // Accept a zip of the sysdata folder itself or of its contents.
+                            val relative = entry.name.replace('\\', '/')
+                                .substringAfterLast("sysdata/", entry.name.replace('\\', '/'))
+                            val out = File(target, relative)
+                            if (out.canonicalPath.startsWith(target.canonicalPath + File.separator)) {
+                                out.parentFile?.mkdirs()
+                                out.outputStream().use { zip.copyTo(it, 1 shl 16) }
+                                files++
+                            }
+                        }
+                        zip.closeEntry()
+                    }
+                }
+            }
+        } catch (t: Throwable) {
+            portLog("sysdata import failed: ${t.javaClass.simpleName}: ${t.message}")
+            setDetail("could not read that zip: ${t.message}")
+            return
+        }
+        portLog("imported $files system file(s) into ${target.absolutePath}")
+        setStatus("3DS PORT · system files added")
+        setDetail("$files file(s) added to sysdata · now press Start")
+    }
+
     private fun startCore() {
         val path = gamePath
         if (path == null) {
-            setDetail("pick the .3ds image you dumped from your own cartridge first")
+            setDetail("press Game and pick the .3ds image you dumped from your own cartridge")
+            return
+        }
+        if (!File(path).isFile) {
+            gamePath = null
+            setDetail("that game file is gone · press Game to pick it again")
             return
         }
         if (surface == null) {
@@ -718,7 +1049,9 @@ class PortActivity : Activity(), SurfaceHolder.Callback {
         coreStarted = true
         setStatus("3DS PORT · booting")
         setDetail(File(path).name)
+        portLog("boot · $path · ${File(path).length()} bytes · gpu=$gpuApi")
         NativeLibrary.surfaceChanged(surface!!)
+        startFpsPoll()
         Thread({
             val startedAt = System.currentTimeMillis()
             try {
@@ -726,16 +1059,20 @@ class PortActivity : Activity(), SurfaceHolder.Callback {
             } catch (t: Throwable) {
                 setStatus("3DS PORT · core stopped")
                 setDetail("${t.javaClass.simpleName}: ${t.message}")
+                portLog("core threw: ${t.javaClass.simpleName}: ${t.message}")
             } finally {
                 coreStarted = false
+                stopFpsPoll()
                 val ran = System.currentTimeMillis() - startedAt
+                portLog("core returned after $ran ms")
+                val coreLogSize = coreLogFile()?.length() ?: 0L
                 if (ran < 4000L) {
-                    // A boot that gives up this fast always leaves a reason in the log; show it
+                    // A boot that gives up this fast always leaves a reason somewhere; show it
                     // instead of making the user dig through the file system for it.
                     setStatus("3DS PORT · boot did not finish")
                     setDetail(
-                        "core returned in ${ran} ms · " +
-                            (lastErrorLine() ?: "its log is open now")
+                        "core returned in ${ran} ms · core log $coreLogSize bytes · " +
+                            (lastErrorLine() ?: "press Log")
                     )
                     ui.post { showLog() }
                 } else {
@@ -752,6 +1089,8 @@ class PortActivity : Activity(), SurfaceHolder.Callback {
         } catch (_: Throwable) {
         }
         coreStarted = false
+        stopFpsPoll()
+        portLog("stopped by the user")
         setStatus("3DS PORT · stopped")
         setDetail("press Start to boot again")
     }
@@ -810,7 +1149,7 @@ class PortActivity : Activity(), SurfaceHolder.Callback {
 
     override fun surfaceCreated(holder: SurfaceHolder) {
         surface = holder.surface
-        if (gamePath != null) startCore()
+        if (gamePath != null && storageReady) startCore()
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
@@ -830,6 +1169,7 @@ class PortActivity : Activity(), SurfaceHolder.Callback {
     }
 
     override fun onDestroy() {
+        stopFpsPoll()
         try {
             NativeLibrary.stopEmulation()
         } catch (_: Throwable) {
