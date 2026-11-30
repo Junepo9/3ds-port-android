@@ -178,4 +178,55 @@ else:
     print("manifest patched: large heap for the emulated 3DS memory")
 PY
 
+
+# --- core: stop SetUserPath() from using a dangling reference
+# SetUserPath() takes `std::string& user_path = g_paths[UserPath::UserDir];` and then calls
+# g_paths.insert_or_assign(...), which can rehash the map and invalidate that reference. Every
+# later line that reads `user_path` (SDMC/NAND/sysdata/log/shader/...) is then undefined
+# behaviour, so on Android the log dir ended up empty and azahar_log.txt was never created.
+# Keep `user_path` as a value and write UserDir back explicitly.
+python3 - "$core" <<'PY'
+import sys, os
+core_root = sys.argv[1]
+file_util_cpp = os.path.join(core_root, "src/common/file_util.cpp")
+src = open(file_util_cpp).read()
+old_ref = "    std::string& user_path = g_paths[UserPath::UserDir];"
+new_ref = "    std::string user_path = g_paths[UserPath::UserDir];"
+if old_ref in src:
+    src = src.replace(old_ref, new_ref, 1)
+    print("file_util.cpp patched: user_path is no longer a dangling reference")
+elif new_ref not in src:
+    sys.exit("could not find the user_path reference in file_util.cpp")
+else:
+    print("file_util.cpp already patched: user_path is a value")
+old_sdm = "    g_paths.insert_or_assign(UserPath::SDMCDir, user_path + SDMC_DIR DIR_SEP);"
+new_sdm = "    g_paths.insert_or_assign(UserPath::UserDir, user_path);\n" + old_sdm
+if "g_paths.insert_or_assign(UserPath::UserDir, user_path);" not in src:
+    if old_sdm not in src:
+        sys.exit("could not find the SDMC path line in file_util.cpp")
+    src = src.replace(old_sdm, new_sdm, 1)
+    print("file_util.cpp patched: UserDir is written back after the map inserts")
+else:
+    print("file_util.cpp already patched: UserDir is written back")
+open(file_util_cpp, "w").write(src)
+PY
+# --- core: do not stall a single-screen boot waiting for a secondary surface
+python3 - "$core" <<'PY2'
+import sys, os
+core_root = sys.argv[1]
+native_cpp = os.path.join(core_root, "src/android/app/src/main/jni/native.cpp")
+src = open(native_cpp).read()
+old_wait = "    surface_cv.wait_for(surface_lock, std::chrono::seconds(2),\n                        [] { return s_secondary_surface != nullptr; });"
+new_wait = ("    // 3DS PORT: single screen, so never stall boot for a secondary surface.\n"
+            "    surface_cv.wait_for(surface_lock, std::chrono::milliseconds(0),\n"
+            "                        [] { return s_secondary_surface != nullptr; });")
+if old_wait in src:
+    open(native_cpp, "w").write(src.replace(old_wait, new_wait, 1))
+    print("native.cpp patched: no 2s wait for a secondary surface")
+elif new_wait in src:
+    print("native.cpp already patched: no wait for a secondary surface")
+else:
+    print("native.cpp: secondary-surface wait not found; leaving it")
+PY2
+
 echo "port applied to $core"
