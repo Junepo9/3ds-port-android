@@ -2,28 +2,32 @@ package com.junepo9.ports3ds;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
-import android.util.Log;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.util.Log;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+
+import com.junepo9.ports3ds.core.CartImage;
+import com.junepo9.ports3ds.core.CoreStatus;
 
 import java.util.Locale;
 
 /**
  * Frontend shell for the 3DS Android port.
  *
- * This build contains a working input layer and cartridge header inspection, but no
- * emulator core: selecting a game reports what the file is and then shows live controls
- * over a black viewport. See README.md / ROADMAP.md in the repository for why the core
- * is a separate, much larger piece of work.
+ * Version 0.2 contains a working input layer and the first stage of the emulator core:
+ * the loader, which parses NCSD, NCCH and ExeFS headers out of the user's own file and
+ * reports exactly what it found. There is no CPU yet, so nothing is executed; the screen
+ * says so instead of showing a fake boot.
  */
 public class MainActivity extends Activity {
 
@@ -34,6 +38,7 @@ public class MainActivity extends Activity {
     private LinearLayout landing;
     private TextView statusLine;
     private GamepadView gamepad;
+    private CartImage.Report lastReport;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -58,17 +63,23 @@ public class MainActivity extends Activity {
                 showDeviceReport();
             }
         });
+        findViewById(R.id.btn_core).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showCoreStatus();
+            }
+        });
 
         ((TextView) findViewById(R.id.footer)).setText(buildFooter());
     }
 
     private String buildFooter() {
-        String version = "0.1-shell";
+        String version = "0.2-core";
         try {
             version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
         } catch (Exception ignored) {
         }
-        return "Build " + version + " · frontend only, no emulator core · "
+        return "Build " + version + " · loader + input · no CPU, GPU or audio yet · "
                 + "no ROMs, keys or firmware bundled";
     }
 
@@ -119,24 +130,61 @@ public class MainActivity extends Activity {
             // Not fatal: the URI still works for this session.
         }
 
-        statusLine.setText("Reading cartridge header…");
+        statusLine.setText("Loading cartridge headers\u2026");
         new Thread(new Runnable() {
             @Override
             public void run() {
                 final GameProbe.Result result = GameProbe.inspect(getContentResolver(), uri);
+                CartImage.Report report = null;
+                try {
+                    UriCartSource source = UriCartSource.open(getContentResolver(), uri);
+                    try {
+                        report = CartImage.probe(source);
+                    } finally {
+                        source.close();
+                    }
+                } catch (Exception e) {
+                    Log.w(TAG, "loader could not read the file", e);
+                }
+                final CartImage.Report cart = report;
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
-                        openSession(result);
+                        onLoaded(result, cart);
                     }
                 });
             }
-        }, "probe").start();
+        }, "core-loader").start();
     }
 
-    private void openSession(GameProbe.Result r) {
-        Log.i(TAG, "session: " + r.describe());
+    private void onLoaded(GameProbe.Result r, CartImage.Report cart) {
+        Log.i(TAG, "file: " + r.describe());
+        if (cart != null) {
+            Log.i(TAG, "core: " + cart.describe());
+        }
+        lastReport = cart;
 
+        statusLine.setText(CoreStatus.headline(cart));
+
+        StringBuilder body = new StringBuilder();
+        body.append(r.name).append(" \u00b7 ").append(sizeText(r.size)).append("\n\n");
+        body.append(cart != null ? cart.describe() : r.describe()).append('\n');
+        body.append(CoreStatus.bootBlocker(cart));
+
+        new AlertDialog.Builder(this)
+                .setTitle("Core: loader report")
+                .setMessage(body.toString())
+                .setPositiveButton("Open viewport", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        openSession(r, cart);
+                    }
+                })
+                .setNegativeButton(R.string.close, null)
+                .show();
+    }
+
+    private void openSession(GameProbe.Result r, CartImage.Report cart) {
         if (gamepad == null) {
             gamepad = new GamepadView(this);
             gamepad.setListener(new GamepadView.Listener() {
@@ -149,14 +197,15 @@ public class MainActivity extends Activity {
             });
         }
 
-        String runtime = r.productCode != null
-                ? "header ok · no core to boot it"
-                : "core not installed · controls only";
+        String meta = cart != null && cart.executable() != null
+                ? "loaded \u00b7 " + (cart.executable().productCode != null
+                ? cart.executable().productCode : "unknown title")
+                : r.describe();
 
         gamepad.setGame(
                 r.name,
-                r.describe() + " · " + sizeText(r.size),
-                runtime);
+                meta + " \u00b7 " + sizeText(r.size),
+                "no CPU yet \u2014 controls recorded, nothing executed");
 
         if (gamepad.getParent() == null) {
             root.addView(gamepad, new FrameLayout.LayoutParams(
@@ -184,6 +233,20 @@ public class MainActivity extends Activity {
             return;
         }
         super.onBackPressed();
+    }
+
+    private void showCoreStatus() {
+        StringBuilder body = new StringBuilder();
+        body.append("Core ").append(CoreStatus.VERSION).append("\n\n");
+        body.append(CoreStatus.report());
+        if (lastReport != null) {
+            body.append('\n').append(CoreStatus.bootBlocker(lastReport));
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Core status")
+                .setMessage(body.toString())
+                .setPositiveButton(R.string.close, null)
+                .show();
     }
 
     private void showDeviceReport() {
