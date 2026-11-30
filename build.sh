@@ -7,6 +7,7 @@ JDK="${JAVA_HOME:-$HOME/tools/jdk}"
 BT="$SDK/build-tools/34.0.0"
 PLATFORM="$SDK/platforms/android-34/android.jar"
 OUT="build"
+APK="$OUT/3ds-port-0.2-core.apk"
 
 export PATH="$JDK/bin:$BT:$PATH"
 
@@ -63,15 +64,15 @@ if [ ! -f keystore.jks ]; then
 fi
 
 echo "== sign =="
-rm -f "$OUT/3ds-port-0.1-shell.apk"
+rm -f "$APK"
 "$BT/apksigner" sign \
     --ks keystore.jks \
     --ks-pass pass:android \
     --key-pass pass:android \
-    --out "$OUT/3ds-port-0.1-shell.apk" \
+    --out "$APK" \
     "$OUT/aligned.apk"
 
 echo "== verify =="
-"$BT/apksigner" verify --verbose --print-certs "$OUT/3ds-port-0.1-shell.apk"
-"$BT/aapt2" dump badging "$OUT/3ds-port-0.1-shell.apk" | head -12
-ls -lh "$OUT/3ds-port-0.1-shell.apk"
+"$BT/apksigner" verify --verbose --print-certs "$APK"
+"$BT/aapt2" dump badging "$APK" | head -12
+ls -lh "$APK"
