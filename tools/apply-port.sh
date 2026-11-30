@@ -4,8 +4,8 @@
 #   bash tools/apply-port.sh core/azahar
 #
 # Copies port/PortActivity.kt into the app's sources, makes it the launcher activity, gives the
-# app its own package name, and keeps the core's Android default config in sync with its setting
-# keys. Idempotent: running it twice changes nothing the second time.
+# app its own package name, and stops the core from aborting when a new setting has no Android
+# default. Idempotent: running it twice changes nothing the second time.
 set -euo pipefail
 
 core="${1:?usage: apply-port.sh <path-to-core-checkout>}"
@@ -20,7 +20,7 @@ cp "$root"/port/*.kt "$dest/"
 echo "copied $(ls "$root"/port/*.kt | wc -l) port source file(s) into $dest"
 
 python3 - "$app/AndroidManifest.xml" "$app/../../build.gradle.kts" "$core" <<'PY'
-import sys, os, re
+import sys, os
 
 manifest_path, gradle_path, core_root = sys.argv[1], sys.argv[2], sys.argv[3]
 
@@ -75,50 +75,30 @@ else:
     open(gradle_path, "w").write(new)
     print("applicationId patched: com.junepo9.ports3ds")
 
-# --- core: keep the Android default config in sync with the setting keys
-# Upstream generates the key list in CMakeModules/GenerateSettingKeys.cmake and validates it
-# against jni/default_ini.h at runtime: a key that is neither declared nor whitelisted aborts the
-# process inside Config::Reload(). New upstream settings regularly forget the Android default
-# (e.g. enable_dsp_lle_jit on 2026-11-29), which crashes the app on first launch. Work out the
-# authoritative key list and whitelist anything missing, instead of hardcoding one fix.
-keys_cmake = os.path.join(core_root, "CMakeModules/GenerateSettingKeys.cmake")
-ini_path = os.path.join(core_root, "src/android/app/src/main/jni/default_ini.h")
+# --- core: do not abort when a new setting has no Android default
+# Config::Reload() validates every setting key against jni/default_ini.h and ASSERT_MSG()s on any
+# key that is neither declared nor whitelisted, which kills the process (SIGILL) on first launch
+# and on every boot. That happens whenever upstream adds a setting without updating that template
+# (e.g. enable_dsp_lle_jit, 2026-11-29). The C++ default in settings.h is valid; default_ini.h is
+# only the settings-screen template. Log the gap instead of dying.
+config_cpp = os.path.join(core_root, "src/android/app/src/main/jni/config.cpp")
+config = open(config_cpp).read()
 
-if os.path.exists(keys_cmake):
-    listed = re.findall(r'^\s*"([a-z0-9_]+)"\s*$', open(keys_cmake).read(), re.MULTILINE)
+assert_block = """            ASSERT_MSG(false,
+                       "Validation of default config content (jni/default_ini.h) failed: Missing "
+                       "declaration for key '{}'",
+                       *key);"""
+benign_block = """            LOG_WARNING(Config,
+                        "Default config has no entry for key '{}'; using the built-in default",
+                        *key);"""
 
-    # The CMake file also names JNI/UI fields that are not Settings::Keys constants; only keep
-    # the names that the C++ side actually uses as a key, otherwise the array would not compile.
-    used = set()
-    common = os.path.join(core_root, "src/common")
-    for dirpath, _, filenames in os.walk(common):
-        for filename in filenames:
-            if filename.endswith((".h", ".cpp")):
-                try:
-                    used |= set(re.findall(r"Keys::(\w+)",
-                                           open(os.path.join(dirpath, filename),
-                                                errors="ignore").read()))
-                except OSError:
-                    pass
-    keys = [k for k in listed if k in used]
-    ini = open(ini_path).read()
-
-    omitted_start = ini.index("android_config_omitted_keys = {")
-    omitted_end = ini.index("};", omitted_start)
-    omitted = set(re.findall(r"Settings::Keys::(\w+)", ini[omitted_start:omitted_end]))
-
-    declared = set(re.findall(r"DECLARE_KEY\((\w+)\)", ini))
-    # Keys that appear literally in the default content (macros expand to `key =`).
-    declared |= {k for k in keys if re.search(r"\b" + re.escape(k) + r"\s*=", ini)}
-
-    missing = [k for k in keys if k not in declared and k not in omitted]
-    if missing:
-        insert = "".join("    Settings::Keys::%s, // no Android default yet\n" % k for k in missing)
-        ini = ini[:omitted_end] + insert + ini[omitted_end:]
-        open(ini_path, "w").write(ini)
-        print("default_ini.h: whitelisted %d key(s) upstream left out: %s" % (len(missing), ", ".join(missing)))
-    else:
-        print("default_ini.h: every setting key is accounted for")
+if benign_block in config:
+    print("config.cpp already patched: missing default keys are warnings")
+elif assert_block in config:
+    open(config_cpp, "w").write(config.replace(assert_block, benign_block, 1))
+    print("config.cpp patched: a setting without an Android default no longer aborts the core")
+else:
+    sys.exit("could not find the default-config assertion in config.cpp; upstream changed it")
 PY
 
 echo "port applied to $core"
