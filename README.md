@@ -80,8 +80,8 @@ this repo will pin exact commands and versions at M0 rather than guessing them n
 
 ```
 # placeholder — real commands are added when the fork is committed (M0)
-git clone --recursive https://github.com/Junepo9/3ds-port-andriod.git
-cd 3ds-port-andriod
+git clone --recursive https://github.com/Junepo9/3ds-port-android.git
+cd 3ds-port-android
 ./gradlew assembleDebug
 ```
 
