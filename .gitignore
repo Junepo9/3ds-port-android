@@ -1,0 +1,37 @@
+# Build output
+build/
+.gradle/
+.cxx/
+app/build/
+*.apk
+*.aab
+*.so
+*.o
+
+# Android Studio / IDE
+.idea/
+*.iml
+local.properties
+
+# NDK/CMake caches
+.externalNativeBuild/
+cmake-build-*/
+
+# Never commit game data or keys
+*.3ds
+*.3dsx
+*.cci
+*.cxi
+*.cia
+*.app
+*.tmd
+*.ncch
+*.romfs
+/aes_keys.txt
+/seeddb.bin
+/keys/
+/roms/
+
+# Local caches this project creates
+*.cache
+*.pipelinecache

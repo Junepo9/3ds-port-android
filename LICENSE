@@ -1,0 +1,13 @@
+This project is a fork of an upstream emulator core licensed under the GNU General Public
+License, version 3 or later (GPL-3.0-or-later).
+
+Any code distributed from this repository must therefore also be distributed under
+GPL-3.0-or-later, with full corresponding source and the original copyright notices preserved.
+
+The full license text and the upstream copyright holders are added at milestone M0, when the
+forked sources are committed, so that the notices match the code actually present.
+
+Full license text: https://www.gnu.org/licenses/gpl-3.0.txt
+
+This repository contains no game ROMs, no firmware, no encryption keys and no copyrighted
+Nintendo data of any kind.
