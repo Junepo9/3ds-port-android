@@ -1,0 +1,11 @@
+# The native core this project is built on.
+#
+# Upstream:  https://github.com/azahar-emu/azahar  (GPL-3.0-or-later, C++)
+# Our fork:  https://github.com/Junepo9/azahar      (byte-identical to upstream at this commit)
+#
+# To move to a newer core: change `commit`, push, and the
+# "Native core (Azahar fork)" workflow rebuilds the native APK from it.
+repo=Junepo9/azahar
+commit=3625aa0046807c877a232e9d61a62941009f1a63
+license=GPL-3.0-or-later
+upstream=azahar-emu/azahar

@@ -1,41 +1,20 @@
-# Build output
+# build output
 build/
-.gradle/
-.cxx/
-app/build/
+native-apk/
 *.apk
 *.aab
-*.so
-*.o
-
-# Android Studio / IDE
-.idea/
-*.iml
-local.properties
-
-# NDK/CMake caches
-.externalNativeBuild/
-cmake-build-*/
-
-# Local signing key: never commit this
 keystore.jks
-*.jks
 
-# Never commit game data or keys
+# the native core is a checkout of another repository, fetched by tools/vendor-azahar.sh
+core/azahar/
+
+# never commit cartridges, keys or firmware
 *.3ds
 *.3dsx
+*.cia
 *.cci
 *.cxi
-*.cia
 *.app
-*.tmd
-*.ncch
-*.romfs
-/aes_keys.txt
-/seeddb.bin
-/keys/
-/roms/
-
-# Local caches this project creates
-*.cache
-*.pipelinecache
+*.rom
+*.bin
+keys/
