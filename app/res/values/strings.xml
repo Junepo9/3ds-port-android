@@ -3,7 +3,8 @@
     <string name="app_name">3DS Port</string>
     <string name="title">3DS PORT</string>
     <string name="subtitle">Android 10+ · 64-bit · native frontend</string>
-    <string name="status_idle">Emulator core: not installed in this build</string>
+    <string name="status_idle">Core: loader ready · CPU not implemented</string>
+    <string name="core">Core status</string>
     <string name="pick">Select game file</string>
     <string name="info">Device report</string>
     <string name="close">Close</string>
