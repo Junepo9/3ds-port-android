@@ -58,6 +58,14 @@
                 android:minWidth="190dp" />
 
             <Button
+                android:id="@+id/btn_core"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/core"
+                android:textAllCaps="false"
+                android:layout_marginLeft="12dp" />
+
+            <Button
                 android:id="@+id/btn_info"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
