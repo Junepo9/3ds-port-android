@@ -89,11 +89,9 @@ jobs:
             grep -nE "FATAL EXCEPTION|AndroidRuntime: |UnsatisfiedLink|NoClassDefFound|ClassNotFound" logcat.txt | head -40 || true
             grep -A 25 "FATAL EXCEPTION" logcat.txt | head -60 || true
 
-            if ! grep -q "com.junepo9.ports3ds/com.junepo9.ports3ds.PortActivity" focus.txt; then
-              echo "::error::our screen is not the focused activity"
-              exit 1
-            fi
-            echo "our screen is focused"
+            grep -q "com.junepo9.ports3ds/com.junepo9.ports3ds.PortActivity" focus.txt || { echo "::error::our screen is not the focused activity"; exit 1; }
+            grep -qE '^[0-9]+' pid.txt || { echo "::error::the app died after launch (core aborted)"; exit 1; }
+            echo "our screen is focused and the process is alive"
 
       - name: Upload evidence
         if: always()
