@@ -46,9 +46,15 @@ the same way it does in Azahar.
 Actions → **Native core (Azahar fork)** → **Run workflow** → the run page → Artifacts →
 `3ds-port-native-apk`. The APK is signed, ARM64, Android 10+, and opens our screen.
 
-The `port-smoke` job installs that APK on an Android 10 emulator, launches
-`com.junepo9.ports3ds.PortActivity` and uploads a screenshot, so a broken launcher fails CI
-rather than your phone.
+The **Port smoke test** workflow then installs that APK on an Android 10 emulator, launches
+`com.junepo9.ports3ds.PortActivity`, and fails unless our screen is the focused activity and the
+process is still alive — it uploads the screenshot and the logcat as `port-smoke-evidence`, so a
+broken launcher fails CI rather than your phone. It runs automatically after every native build.
+
+What that proves: our screen is the launcher, the forked native core is loaded, and its first-run
+setup (`setUserDirectory`, `createConfigFile`, `reloadSettings`) runs without killing the process.
+What it does not prove: that a game boots — that needs a real `sysdata` folder and your own
+dumped image on a device.
 
 The Java loader app in `app/` is still its own APK (`Build APK` workflow): it parses your
 cartridge and reports it, and stays the small, dependency-free shell.
@@ -57,7 +63,6 @@ cartridge and reports it, and stays the small, dependency-free shell.
 
 ```bash
 bash tools/vendor-azahar.sh --with-submodules
-bash tools/apply-port.sh core/azahar
 cd core/azahar/src/android && ./gradlew assembleVanillaRelease
 # app/build/outputs/apk/vanilla/release/*.apk
 ```
@@ -73,4 +78,13 @@ installs exactly those versions, so CI is the reference build.
 - No binaries without source, no closed additions, no ROMs, keys or firmware.
 
 Upstream's own build files, submodules and notices are untouched at the pinned commit — the pin
-is byte-identical to `azahar-emu/azahar@3625aa00`.
+is byte-identical to `azahar-emu/azahar@3625aa00`. Everything we change is applied at build time
+by `tools/apply-port.sh`, which prints each change, so the delta is readable in one file.
+
+## One upstream bug this port has to work around
+
+`Config::Reload()` asserts that every setting key appears in `jni/default_ini.h`, and an assert
+there is fatal — it kills the process on first launch. Upstream added `enable_dsp_lle_jit`
+(2026-11-29) without updating that file, so a stock build of that commit aborts before the first
+frame. `tools/apply-port.sh` downgrades that one assertion to a log warning: a setting with no
+entry in the template simply keeps its C++ default.

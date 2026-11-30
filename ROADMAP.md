@@ -3,19 +3,15 @@
 Each milestone has a **pass condition** — something observable, not a feeling. If a milestone
 fails its condition, that gets written down too.
 
-## Where this stands right now
+## Where this stands right now (0.2-core)
 
-- **The fork is done.** [Junepo9/azahar](https://github.com/Junepo9/azahar) is a GPL-3.0-or-later
-  fork of Azahar, pinned at `3625aa00` in [`core/AZAHAR_PIN`](core/AZAHAR_PIN). The **Native core
-  (Azahar fork)** workflow compiles it to a signed ARM64 APK and publishes the artifact with the
-  source commit and SHA-256. `tools/vendor-azahar.sh` checks the same commit out locally.
 - `tools/test-core.sh` and the `Build APK` workflow exist: every push self-tests the loader,
   builds a signed APK, writes a run summary and uploads the APK as an artifact.
 - The loader stage is real code in `app/java/com/junepo9/ports3ds/core/`: NCSD partition table,
   NCCH header, exheader flag, ExeFS section list. It is self-tested against a synthetic image,
   so a parsing bug fails CI before an APK is produced.
-- The 3DS PORT app is still a separate Java front end. Merging it with the forked core's JNI
-  surface is the next milestone — until then the native APK uses Azahar's own UI.
+- Everything below the loader — both CPUs, memory map, GPU, DSP — is still unbuilt. No game
+  boots yet, and the app says so on screen instead of pretending.
 
 ---
 
@@ -24,11 +20,9 @@ fails its condition, that gets written down too.
 - **Done:** fork the upstream Azahar core, unmodified first —
   [Junepo9/azahar](https://github.com/Junepo9/azahar), pinned at `3625aa00` in
   [`core/AZAHAR_PIN`](core/AZAHAR_PIN), built by the **Native core (Azahar fork)** workflow.
-- `minSdkVersion 29`, 64-bit ARM — inherited unchanged from upstream.
-- Pin the toolchain: JDK 17, NDK `27.3.13750724`, CMake `3.30.3`, Gradle wrapper 8.14.5 — written
-  into the workflow and `core/README.md`.
-- Keep GPL-3.0-or-later notices intact; publish every change to the fork.
-- Build on an Android 10 physical device.
+- Set `minSdkVersion 29`, 64-bit ARM only, keep GPL-3.0-or-later notices intact.
+- Build a debug APK on an Android 10 physical device.
+- Pin the toolchain (NDK, CMake, Gradle, JDK) in this README and in CI.
 
 **Pass condition:** the app launches on a real Android 10 device, boots a self-dumped title past
 the title screen, and does not crash on a 10-minute run.
@@ -40,29 +34,33 @@ the title screen, and does not crash on a 10-minute run.
   change published there.
 - `tools/vendor-azahar.sh` checks out that exact commit; CI builds the same commit with NDK
   `27.3.13750724`, CMake `3.30.3` and JDK 17, and uploads a signed ARM64 APK with its SHA-256.
-- The Java shell is still a separate front end. Merging the two — the 3DS PORT UI running the
-  forked core's JNI surface instead of Azahar's ready-made front end — is the open part of M0.
-- CI builds and self-tests the shell APK on every push, and a manual run installs and launches it
-  on an Android 10 emulator.
+- **Merged:** the 3DS PORT screen (`port/PortActivity.kt`) is the launcher of the native build and
+  talks to the forked core through the same JNI calls Azahar's front end uses. Azahar's own game
+  list is still in the APK but no longer the way in.
+- CI proves it on an Android 10 emulator: our screen is the focused activity, the process stays
+  alive and the screenshot shows "3DS PORT · core ready". CI cannot prove a game boots — that
+  needs a real `sysdata` folder and a dumped image on a phone.
+- One upstream defect is worked around at build time: `Config::Reload()` aborts the process when a
+  newly added setting is missing from `jni/default_ini.h` (`enable_dsp_lle_jit`, 2026-11-29). The
+  port logs it instead.
 
 ### M0.5 — Core skeleton before the fork (in progress)
 
 The loader is written here rather than copied, so the boundary between "our code" and "upstream
-code" is clear now that the fork has landed:
+code" is clear when the fork lands:
 
 | Stage | State |
 | --- | --- |
 | NCSD → NCCH → ExeFS parsing, `.code` location | done, self-tested in CI |
 | Boot-blocker report (encrypted, no `.code`, wrong container) | done |
-| 3DS PORT UI driving the forked core (JNI bridge) | next |
-| ARM11 interpreter (2 cores, 268 MHz, Thumb-2) | optional — the fork's dynarmic handles this |
-| ARM9 interpreter | optional — the fork has one |
-| Memory map, MMU, FCRAM/VRAM | inherited from the fork |
-| PICA200 command stream, shaders | inherited from the fork |
-| DSP audio | inherited from the fork |
+| ARM11 interpreter (2 cores, 268 MHz, Thumb-2) | next |
+| ARM9 interpreter | not started |
+| Memory map, MMU, FCRAM/VRAM | not started |
+| PICA200 command stream, shaders | not started |
+| DSP audio | not started |
 
-**Pass condition for the JNI bridge:** the 3DS PORT app starts the forked core, loads a
-self-dumped title through it and shows the core's own frame output instead of the loader dialog.
+**Pass condition for the interpreter:** a unit test executes a handful of real Thumb-2
+instructions and a branch loop with the expected register values.
 
 ---
 
