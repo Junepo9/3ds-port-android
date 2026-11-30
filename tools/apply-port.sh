@@ -4,8 +4,9 @@
 #   bash tools/apply-port.sh core/azahar
 #
 # Copies port/PortActivity.kt into the app's sources, makes it the launcher activity, gives the
-# app its own package name, and stops the core from aborting when a new setting has no Android
-# default. Idempotent: running it twice changes nothing the second time.
+# app its own package name, stops the core from aborting when a new setting has no Android
+# default, and gives the app our own launcher icon. Idempotent: running it twice changes nothing
+# the second time.
 set -euo pipefail
 
 core="${1:?usage: apply-port.sh <path-to-core-checkout>}"
@@ -19,6 +20,15 @@ mkdir -p "$dest"
 cp "$root"/port/*.kt "$dest/"
 echo "copied $(ls "$root"/port/*.kt | wc -l) port source file(s) into $dest"
 
+# The launcher icon: our smiley, drawn by tools/make-icon.py here so the repo stays text-only.
+if [ -f "$root/tools/make-icon.py" ]; then
+    ( cd "$root" && python3 tools/make-icon.py >/dev/null )
+fi
+if [ -d "$root/port/res" ]; then
+    cp -R "$root"/port/res/. "$app/res/"
+    echo "copied the 3DS PORT launcher icon into $app/res"
+fi
+
 python3 - "$app/AndroidManifest.xml" "$app/../../build.gradle.kts" "$core" <<'PY'
 import sys, os
 
@@ -26,6 +36,18 @@ manifest_path, gradle_path, core_root = sys.argv[1], sys.argv[2], sys.argv[3]
 
 # --- manifest: our activity becomes the launcher
 manifest = open(manifest_path).read()
+
+# Our own launcher icon, whatever the core ships (it defaults to Azahar's).
+if "@mipmap/ic_launcher_smiley" in manifest:
+    print("manifest icon already patched: smiley")
+elif 'android:icon="@mipmap/ic_launcher"' in manifest:
+    manifest = manifest.replace('android:icon="@mipmap/ic_launcher"',
+                                'android:icon="@mipmap/ic_launcher_smiley"', 1)
+    open(manifest_path, "w").write(manifest)
+    print("manifest icon patched: smiley launcher icon")
+else:
+    print("manifest icon: no @mipmap/ic_launcher reference; leaving the core icon")
+
 if "com.junepo9.ports3ds.PortActivity" in manifest:
     print("manifest already patched")
 else:
