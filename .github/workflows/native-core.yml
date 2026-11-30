@@ -1,14 +1,18 @@
 name: Native core (Azahar fork)
 
-# Builds the real emulator core — the C++ Azahar fork pinned in core/AZAHAR_PIN — into an
-# installable, natively compiled ARM64 APK, and hands it back as an artifact.
-# This is the native track: it does not touch the Java loader app built by "Build APK".
+# Builds the real emulator core — the C++ Azahar fork pinned in core/AZAHAR_PIN — together with
+# our own 3DS PORT front end (port/PortActivity.kt), and hands back an installable APK whose
+# launcher screen is ours and whose emulation is the forked native core.
+#
+# Does not touch the Java loader app built by "Build APK".
 
 on:
   push:
     paths:
       - "core/AZAHAR_PIN"
       - "core/README.md"
+      - "port/**"
+      - "tools/apply-port.sh"
       - ".github/workflows/native-core.yml"
   workflow_dispatch:
 
@@ -55,6 +59,9 @@ jobs:
           echo "license file: $(head -1 core/azahar/LICENSE.txt)"
           echo "source tree: $(du -sh core/azahar | cut -f1)"
 
+      - name: Apply the 3DS PORT front end to the native build
+        run: bash tools/apply-port.sh core/azahar
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -90,45 +97,95 @@ jobs:
           mkdir -p native-apk
           apk=$(find core/azahar/src/android/app/build/outputs/apk -name '*.apk' -type f | head -1)
           test -n "$apk"
-          cp "$apk" native-apk/azahar-native-arm64.apk
-          out="native-apk/azahar-native-arm64.apk"
+          out=native-apk/3ds-port-native.apk
+          cp "$apk" "$out"
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
           "$APKSIGNER" verify --print-certs "$out" | head -4
+          BADGING=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | tail -1)
+          echo "--- badging ---"
+          "$BADGING" dump badging "$out" | grep -E "^package|launchable-activity|sdkVersion|native-code"
+          # The launcher must be ours, not Azahar's game list.
+          "$BADGING" dump badging "$out" | grep -q "launchable-activity: name='com.junepo9.ports3ds.PortActivity'"
           echo "path=$out" >> "$GITHUB_OUTPUT"
           echo "size=$(stat -c %s "$out")" >> "$GITHUB_OUTPUT"
           echo "sha256=$(sha256sum "$out" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           abi=$(unzip -l "$out" | awk '{print $4}' | grep '^lib/' | cut -d/ -f2 | sort -u | tr '\n' ' ' || true)
           echo "abi=$abi" >> "$GITHUB_OUTPUT"
+          echo "launchable=$("$BADGING" dump badging "$out" | sed -n "s/^launchable-activity: name='\([^']*\)'.*/\1/p")" >> "$GITHUB_OUTPUT"
 
       - name: Write job summary
         run: |
           set -euo pipefail
           {
-            echo "## Native core APK — Azahar fork"
+            echo "## Native core APK — 3DS PORT front end + Azahar core"
             echo
             echo "| | |"
             echo "| --- | --- |"
             echo "| Core source | \`${{ steps.pin.outputs.repo }}\` @ \`${{ steps.pin.outputs.commit }}\` |"
             echo "| Fork of | \`${{ steps.pin.outputs.upstream }}\` |"
-            echo "| License | ${{ steps.pin.outputs.license }} |"
-            echo "| APK | \`azahar-native-arm64.apk\` — ${{ steps.apk.outputs.size }} bytes |"
+            echo "| License | ${{ steps.pin.outputs.license }} (our front end is GPL-3.0-or-later too) |"
+            echo "| Launcher | \`${{ steps.apk.outputs.launchable }}\` — our screen, not Azahar's game list |"
+            echo "| APK | \`3ds-port-native.apk\` — ${{ steps.apk.outputs.size }} bytes |"
             echo "| ABIs bundled | \`${{ steps.apk.outputs.abi }}\` |"
             echo "| SHA-256 | \`${{ steps.apk.outputs.sha256 }}\` |"
-            echo "| Where it is | Actions run → Artifacts → \`azahar-native-apk\` |"
+            echo "| Where it is | Actions run → Artifacts → \`3ds-port-native-apk\` |"
             echo
-            echo "This APK is the forked core compiled to native ARM64 machine code by the NDK"
-            echo "(no interpreters of our own, no JVM emulation layer). It is the upstream Azahar"
-            echo "Android front end, built from this account's fork — install it and open your own"
-            echo "dumped cartridge image."
+            echo "The APK is a single app: \`com.junepo9.ports3ds\` starts our 3DS PORT screen"
+            echo "(viewport plus D-pad, A/B/X/Y, Select/Start), and that screen drives the forked"
+            echo "Azahar core through its JNI surface — \`setUserDirectory\`, \`createConfigFile\`,"
+            echo "\`surfaceChanged\`, \`run(path)\`, \`onGamePadEvent\`, \`stopEmulation\`."
             echo
-            echo "GPL-3.0-or-later: source for this build is the fork above at that commit, and"
-            echo "every modification is published there. No ROMs, keys or firmware are included."
+            echo "GPL-3.0-or-later: the core comes from the fork at that commit, our front end is"
+            echo "\`port/PortActivity.kt\` in this repo. No ROMs, keys or firmware are included."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the APK
         uses: actions/upload-artifact@v4
         with:
-          name: azahar-native-apk
-          path: native-apk/azahar-native-arm64.apk
+          name: 3ds-port-native-apk
+          path: native-apk/3ds-port-native.apk
           if-no-files-found: error
           retention-days: 90
+
+  port-smoke:
+    name: Install and launch the 3DS PORT screen
+    needs: native-apk
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the APK
+        uses: actions/download-artifact@v4
+        with:
+          name: 3ds-port-native-apk
+          path: out
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Boot emulator, install, launch our screen, screenshot
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 29
+          target: default
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install -r out/3ds-port-native.apk
+            adb shell am start -W -n com.junepo9.ports3ds/com.junepo9.ports3ds.PortActivity
+            sleep 20
+            adb exec-out screencap -p > port-launch.png
+            adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' | head -4
+            adb shell pidof com.junepo9.ports3ds || (echo "process not running; log:"; adb logcat -d | grep -iE "portactivity|azahar|citra|AndroidRuntime" | tail -80)
+
+      - name: Upload the screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: port-launch-screenshot
+          path: port-launch.png
+          if-no-files-found: warn

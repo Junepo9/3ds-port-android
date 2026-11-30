@@ -19,20 +19,45 @@ unreadable and every upstream update a merge nightmare. It is pinned, the way a 
 pins it: `AZAHAR_PIN` names the fork and the exact commit, `tools/vendor-azahar.sh` materialises
 it at `core/azahar/` (git-ignored), and CI checks out that same commit to build.
 
+## Our front end on the native core
+
+`port/PortActivity.kt` is the 3DS PORT screen: a black viewport, our own D-pad, A/B/X/Y,
+Select/Start, a game picker and a status line. `tools/apply-port.sh` copies it into the core's
+Android project, makes it the launcher activity (label **3DS PORT**, package
+`com.junepo9.ports3ds`) and demotes Azahar's game list to a normal screen.
+
+The screen talks to the core the way Azahar's own front end does, through its JNI surface:
+
+```
+NativeLibrary.setUserDirectory(dir)   ->  where config.ini, sysdata and saves live
+NativeLibrary.createConfigFile()      ->  first-run settings
+NativeLibrary.surfaceChanged(surface) ->  hand the core our SurfaceView
+NativeLibrary.run(path)               ->  boot the cartridge image
+NativeLibrary.onGamePadEvent(...)     ->  our buttons, as touchscreen device input
+NativeLibrary.stopEmulation()         ->  leave cleanly
+```
+
+A game needs the core's `sysdata` folder (shared font and friends) in
+`<app files>/citra/sysdata`. Without it most titles stop at the boot screen, and the core says so
+the same way it does in Azahar.
+
 ## Get the native APK
 
 Actions → **Native core (Azahar fork)** → **Run workflow** → the run page → Artifacts →
-`azahar-native-apk`. The APK is signed, ARM64, Android 10+.
+`3ds-port-native-apk`. The APK is signed, ARM64, Android 10+, and opens our screen.
 
-That APK is the forked core compiled by the NDK. It boots your own dumped cartridge image and
-plays it — with Azahar's own front end, because that is what the core comes attached to. The
-3DS PORT app in `app/` is still the separate Java shell with the loader; merging these two front
-ends is the next milestone, not something this pin does by itself.
+The `port-smoke` job installs that APK on an Android 10 emulator, launches
+`com.junepo9.ports3ds.PortActivity` and uploads a screenshot, so a broken launcher fails CI
+rather than your phone.
+
+The Java loader app in `app/` is still its own APK (`Build APK` workflow): it parses your
+cartridge and reports it, and stays the small, dependency-free shell.
 
 ## Build it yourself
 
 ```bash
 bash tools/vendor-azahar.sh --with-submodules
+bash tools/apply-port.sh core/azahar
 cd core/azahar/src/android && ./gradlew assembleVanillaRelease
 # app/build/outputs/apk/vanilla/release/*.apk
 ```
