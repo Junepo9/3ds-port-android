@@ -74,5 +74,6 @@ rm -f "$APK"
 
 echo "== verify =="
 "$BT/apksigner" verify --verbose --print-certs "$APK"
-"$BT/aapt2" dump badging "$APK" | head -12
+"$BT/aapt2" dump badging "$APK" > "$OUT/badging.txt"
+head -12 "$OUT/badging.txt"
 ls -lh "$APK"
