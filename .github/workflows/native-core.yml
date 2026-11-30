@@ -67,10 +67,10 @@ jobs:
           sudo apt-get update -y
           sudo apt-get install -y ccache
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$SDKMANAGER" --licenses > /dev/null
+          # `yes` dies of SIGPIPE once sdkmanager stops reading, and pipefail would fail the step.
+          yes 2>/dev/null | "$SDKMANAGER" --licenses > /dev/null || true
           "$SDKMANAGER" "cmake;3.30.3" "ndk;27.3.13750724"
-          # compileSdk 37 may or may not be published yet; Gradle resolves it either way.
-          "$SDKMANAGER" "platforms;android-37" || echo "android-37 not installed here; Gradle will fetch what it needs"
+          echo "java: $JAVA_HOME"
           echo "ndk: $(ls -d "$ANDROID_HOME/ndk/"* | tail -1)"
 
       - name: Compile the core and the APK
