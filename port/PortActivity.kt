@@ -8,8 +8,10 @@
 // prepares the core's user directory, hands it a game file and forwards our own touch controls
 // straight into the core through NativeLibrary (the core's JNI surface).
 //
-// Controls: analog circle pad, analog C-stick, D-pad, A/B/X/Y, L/R, Select/Start. Screens: both
-// 3DS screens stacked (dual) or one screen at a time (single), plus a swap button.
+// Controls: analog circle pad, analog C-stick, D-pad, A/B/X/Y, L/R, Select/Start.
+// Everything that is not a game control lives behind the gear button in the top right: pick a
+// game, start/stop the core, the screen layout (both 3DS screens or one), and the core's log —
+// which the app shows by itself when a boot does not get anywhere, and can share out of the app.
 
 package com.junepo9.ports3ds
 
@@ -27,6 +29,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.Surface
@@ -36,6 +39,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import java.io.File
 import kotlin.math.hypot
@@ -44,6 +48,9 @@ import org.citra.citra_emu.NativeLibrary
 class PortActivity : Activity(), SurfaceHolder.Callback {
     private companion object {
         const val REQ_GAME = 1002
+
+        /** How much of the core log the log screen loads; the file itself is untouched. */
+        const val LOG_TAIL_LINES = 400
 
         // Settings::LayoutOption as the core's Android build sees it (see jni/default_ini.h).
         const val LAYOUT_DUAL = 0   // both screens, stacked vertically
@@ -61,6 +68,10 @@ class PortActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var surfaceView: SurfaceView
     private lateinit var dualButton: TextView
     private lateinit var singleButton: TextView
+    private lateinit var gearButton: TextView
+    private lateinit var settingsOverlay: FrameLayout
+    private lateinit var logOverlay: FrameLayout
+    private lateinit var logText: TextView
     private var surface: Surface? = null
 
     private var gamePath: String? = null
@@ -87,47 +98,59 @@ class PortActivity : Activity(), SurfaceHolder.Callback {
     // ---------------------------------------------------------------- UI
 
     private fun buildUi() {
-        val root = LinearLayout(this).apply {
+        val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+
+        val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.BLACK)
         }
 
-        // ---- info + buttons strip
+        // ---- status line, and the gear that holds every non-game control
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(6), dp(12), dp(6))
+            setPadding(dp(12), dp(4), dp(8), dp(4))
             background = GradientDrawable().apply { setColor(PANEL) }
         }
 
+        val topRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         status = TextView(this).apply {
             text = "3DS PORT · starting"
             setTextColor(TEAL)
-            textSize = 14f
+            textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
         }
+        topRow.addView(status, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+        gearButton = TextView(this).apply {
+            text = "\u2699"
+            setTextColor(Color.WHITE)
+            textSize = 19f
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                setColor(DIMMED)
+                cornerRadius = dp(8).toFloat()
+            }
+            setOnClickListener { toggleSettings() }
+        }
+        topRow.addView(gearButton, LinearLayout.LayoutParams(dp(38), dp(38)))
+        bar.addView(topRow)
+
         detail = TextView(this).apply {
             text = "loading the native core…"
             setTextColor(Color.LTGRAY)
-            textSize = 11f
+            textSize = 10f
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
         }
-        bar.addView(status)
         bar.addView(detail)
 
-        val buttons = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            isMotionEventSplittingEnabled = true
-        }
-        buttons.addView(actionButton("Game") { pickGame() })
-        buttons.addView(actionButton("Start") { startCore() })
-        buttons.addView(actionButton("Stop") { stopCore() })
-        dualButton = actionButton("Dual") { setLayoutMode(LAYOUT_DUAL) }
-        singleButton = actionButton("Single") { setLayoutMode(LAYOUT_SINGLE) }
-        buttons.addView(dualButton)
-        buttons.addView(singleButton)
-        buttons.addView(actionButton("Swap") { toggleSwap() })
-        bar.addView(buttons)
-
-        root.addView(bar, LinearLayout.LayoutParams(
+        content.addView(bar, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         // ---- the emulator viewport with the controls on top of it
@@ -142,8 +165,19 @@ class PortActivity : Activity(), SurfaceHolder.Callback {
         viewport.addView(rightCluster(), bottomEnd())
         viewport.addView(startSelect(), bottomCenter())
 
-        root.addView(viewport, LinearLayout.LayoutParams(
+        content.addView(viewport, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        root.addView(content, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+
+        settingsOverlay = buildSettingsOverlay().apply { visibility = View.GONE }
+        root.addView(settingsOverlay, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+
+        logOverlay = buildLogOverlay().apply { visibility = View.GONE }
+        root.addView(logOverlay, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
         setContentView(root)
         updateModeButtons()
@@ -167,6 +201,180 @@ class PortActivity : Activity(), SurfaceHolder.Callback {
         params.setMargins(0, dp(6), dp(6), 0)
         view.layoutParams = params
         return view
+    }
+
+    // ------------------------------------------------------- settings overlay
+
+    private fun panel(title: String): LinearLayout {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(10), dp(14), dp(8))
+            isClickable = true
+            background = GradientDrawable().apply {
+                setColor(PANEL)
+                cornerRadius = dp(12).toFloat()
+            }
+        }
+        box.addView(TextView(this).apply {
+            text = title
+            setTextColor(TEAL)
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        return box
+    }
+
+    private fun buttonRow(first: View, second: View, third: View): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            isMotionEventSplittingEnabled = true
+            addView(first)
+            addView(second)
+            addView(third)
+        }
+
+    private fun buildSettingsOverlay(): FrameLayout {
+        val overlay = FrameLayout(this).apply {
+            setBackgroundColor(0xCC000000.toInt())
+            isClickable = true
+            setOnClickListener { hideSettings() }
+        }
+
+        val box = panel("settings")
+
+        dualButton = actionButton("Dual") { setLayoutMode(LAYOUT_DUAL) }
+        singleButton = actionButton("Single") { setLayoutMode(LAYOUT_SINGLE) }
+
+        box.addView(buttonRow(
+            actionButton("Game") { hideSettings(); pickGame() },
+            actionButton("Start") { hideSettings(); startCore() },
+            actionButton("Stop") { hideSettings(); stopCore() }
+        ))
+        box.addView(buttonRow(
+            dualButton,
+            singleButton,
+            actionButton("Swap") { toggleSwap() }
+        ))
+        box.addView(buttonRow(
+            actionButton("Log") { showLog() },
+            actionButton("Share") { shareLog() },
+            actionButton("Close") { hideSettings() }
+        ))
+
+        overlay.addView(box, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            gravity = Gravity.CENTER
+            setMargins(dp(8), dp(8), dp(8), dp(8))
+        })
+        return overlay
+    }
+
+    private fun buildLogOverlay(): FrameLayout {
+        val overlay = FrameLayout(this).apply {
+            setBackgroundColor(0xDD000000.toInt())
+            isClickable = true
+            setOnClickListener { hideLog() }
+        }
+
+        val box = panel("core log · azahar_log.txt")
+        logText = TextView(this).apply {
+            setTextColor(0xFFB9C6C2.toInt())
+            textSize = 9f
+            typeface = Typeface.MONOSPACE
+            setTextIsSelectable(true)
+            setText("press Reload")
+        }
+        val scroller = ScrollView(this).apply {
+            addView(logText)
+            setPadding(0, dp(6), 0, dp(6))
+        }
+        box.addView(scroller, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        box.addView(buttonRow(
+            actionButton("Share") { shareLog() },
+            actionButton("Reload") { logText.text = readLog(LOG_TAIL_LINES) },
+            actionButton("Close") { hideLog() }
+        ))
+
+        overlay.addView(box, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ).apply { setMargins(dp(10), dp(8), dp(10), dp(8)) })
+        return overlay
+    }
+
+    private fun toggleSettings() {
+        if (settingsOverlay.visibility == View.VISIBLE) {
+            hideSettings()
+        } else {
+            logOverlay.visibility = View.GONE
+            updateModeButtons()
+            settingsOverlay.visibility = View.VISIBLE
+        }
+    }
+
+    private fun hideSettings() {
+        settingsOverlay.visibility = View.GONE
+    }
+
+    private fun showLog() {
+        logText.text = readLog(LOG_TAIL_LINES)
+        settingsOverlay.visibility = View.GONE
+        logOverlay.visibility = View.VISIBLE
+    }
+
+    private fun hideLog() {
+        logOverlay.visibility = View.GONE
+    }
+
+    // --------------------------------------------------------------- core log
+
+    private fun logFile(): File? {
+        val dir = File(userDir ?: return null, "log")
+        val files = dir.listFiles() ?: return null
+        return files.firstOrNull { it.name == "azahar_log.txt" }
+            ?: files.maxByOrNull { it.lastModified() }
+    }
+
+    /** The tail of the core's own log, unchanged — that is what the core wrote during the boot. */
+    private fun readLog(maxLines: Int): String {
+        val dir = userDir?.absolutePath?.let { "$it/log" } ?: "(no user directory yet)"
+        val file = logFile() ?: return "no log file yet in $dir"
+        val lines = try {
+            file.readLines()
+        } catch (t: Throwable) {
+            return "could not read ${file.absolutePath}: ${t.javaClass.simpleName}: ${t.message}"
+        }
+        if (lines.isEmpty()) return "${file.name} is empty"
+        val tail = lines.takeLast(maxLines)
+        return "${file.name} · ${lines.size} lines · last ${tail.size}\n\n" +
+            tail.joinToString("\n")
+    }
+
+    /** The last line that names a failure, so the status bar can say why the boot stopped. */
+    private fun lastErrorLine(): String? {
+        val file = logFile() ?: return null
+        val lines = try {
+            file.readLines()
+        } catch (_: Throwable) {
+            return null
+        }
+        return lines.lastOrNull { line ->
+            line.contains("ERROR") || line.contains("CRITICAL") || line.contains("Fatal")
+        }?.takeLast(170)
+    }
+
+    private fun shareLog() {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "3DS PORT core log")
+            putExtra(Intent.EXTRA_TEXT, readLog(LOG_TAIL_LINES))
+        }
+        try {
+            startActivity(Intent.createChooser(send, "share the core log"))
+        } catch (t: Throwable) {
+            setDetail("no share sheet on this device: ${t.message}")
+        }
     }
 
     private fun padButton(
@@ -522,11 +730,14 @@ class PortActivity : Activity(), SurfaceHolder.Callback {
                 coreStarted = false
                 val ran = System.currentTimeMillis() - startedAt
                 if (ran < 4000L) {
+                    // A boot that gives up this fast always leaves a reason in the log; show it
+                    // instead of making the user dig through the file system for it.
                     setStatus("3DS PORT · boot did not finish")
                     setDetail(
-                        "the core returned in ${ran} ms · its log is in " +
-                            "${userDir?.absolutePath}/log"
+                        "core returned in ${ran} ms · " +
+                            (lastErrorLine() ?: "its log is open now")
                     )
+                    ui.post { showLog() }
                 } else {
                     setStatus("3DS PORT · game closed")
                     setDetail("press Start to boot again")
