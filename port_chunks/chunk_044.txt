@@ -1,1 +1,12 @@
-PLACEHOLDER
+                 )
+                    prefs.edit().putString("CITRA_DIRECTORY", dir.absolutePath).apply()
+                } catch (_: Throwable) { }
+                NativeLibrary.createLogFile()
+
+                // Render layout: the core's own Android default is a big top screen with a small
+                // bottom one, which hides the second screen in a phone corner.
+                NativeLibrary.addDefaultSetting("layout_option", layoutMode.toString())
+
+                // Speed defaults: native resolution, hardware shaders with the fast multiply,
+                // the disk shader cache on (compiled shaders persist between boots, which is what
+                // removes the stutter), VSync off and the frame limiter at the 3DS's own 10
