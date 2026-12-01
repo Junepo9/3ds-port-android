@@ -1,1 +1,21 @@
-PLACEHOLDER
+        }
+        applySetting("resolution_factor", resScale.toString())
+        updatePerfButtons()
+        setDetail(
+            if (resScale == 1) "native 400×240 · the fastest, and what keeps 30 fps"
+            else "${resScale}× upscaled · sharper, heavier on the GPU"
+        )
+    }
+
+    private fun toggleShaderCache() {
+        shaderCache = !shaderCache
+        applySetting("use_disk_shader_cache", if (shaderCache) "1" else "0")
+        updatePerfButtons()
+        setDetail(
+            if (shaderCache) "disk shader cache on · compiled shaders are kept, so the game stops stuttering"
+            else "disk shader cache off · expect stutter when new effects appear"
+        )
+    }
+
+    private fun toggleVsync() {
+        vsync = !vs
