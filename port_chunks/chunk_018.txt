@@ -1,1 +1,28 @@
-PLACEHOLDER
+datePerfButtons()
+            settingsOverlay.visibility = View.VISIBLE
+        }
+    }
+
+    private fun hideSettings() {
+        settingsOverlay.visibility = View.GONE
+    }
+
+    private fun showLog() {
+        logText.text = readLog(LOG_TAIL_LINES)
+        settingsOverlay.visibility = View.GONE
+        logOverlay.visibility = View.VISIBLE
+    }
+
+    private fun hideLog() {
+        logOverlay.visibility = View.GONE
+    }
+
+    // ------------------------------------------------------------ speed settings
+
+    /**
+     * These settings are handed to the core as defaults, so they also survive a restart of the
+     * app and are re-applied on the next boot.
+     */
+    private fun applySetting(key: String, value: String) {
+        try {
+      
