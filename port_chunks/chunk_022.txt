@@ -1,1 +1,24 @@
-PLACEHOLDER
+"on" else "off"
+            }
+        }
+    }
+
+    /** Every compiled shader the core has stored for this game, thrown away on request. */
+    private fun clearShaderCache() {
+        val dir = File(userDir ?: return, "shader")
+        val freed = dirSize(dir)
+        deleteTree(dir)
+        portLog("cleared the shader cache: ${freed / 1024} KB")
+        setDetail("shader cache cleared · ${freed / 1024} KB · it builds up again as you play")
+    }
+
+    private fun dirSize(file: File): Long =
+        if (file.isDirectory) {
+            (file.listFiles() ?: emptyArray<File>()).sumOf { dirSize(it) }
+        } else {
+            file.length()
+        }
+
+    private fun deleteTree(file: File) {
+        if (file.isDirectory) {
+            file.lis
