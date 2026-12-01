@@ -1,1 +1,17 @@
-PLACEHOLDER
+ll
+    private var layoutMode = LAYOUT_DUAL
+    private var screensSwapped = false
+
+    // Performance settings, written into the core as defaults on every boot. They are the ones
+    // that decide whether this phone holds the 3DS's own 30 fps: the renderer, the resolution it
+    // draws at, and whether compiled shaders are kept on disk instead of being rebuilt (which is
+    // what stutters) every time the game shows something new.
+    private var gpuApi = GPU_VULKAN
+    private var resScale = 1
+    private var shaderCache = true
+    private var vsync = false
+    private var fpsPoll: Runnable? = null
+
+    /** The core only has an input handler between boot and shutdown; guard every event with it. */
+    private val inputReady: Boolean
+  
