@@ -1,1 +1,22 @@
-PLACEHOLDER
+n, centerX, centerY + radius - dp(4), textPaint)
+        }
+
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> track(event.x, event.y)
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    knobX = centerX
+                    knobY = centerY
+                    sendAxis(0f, 0f)
+                    invalidate()
+                }
+            }
+            return true
+        }
+
+        private fun track(x: Float, y: Float) {
+            var dx = x - centerX
+            var dy = y - centerY
+            val length = hypot(dx, dy)
+            if (length > radius) {
+                dx = dx / 
