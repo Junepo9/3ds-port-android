@@ -1,1 +1,19 @@
-PLACEHOLDER
+            .sortedBy { it.name }
+                .joinToString("\n") { "  ${it.name} · ${it.length()} B" }
+        } catch (_: Throwable) {
+            ""
+        }
+        val header = "user dir: ${base.absolutePath}\n" +
+            "${logDir.absolutePath}\n" +
+            if (listing.isEmpty()) "  (no files in it yet)" else listing
+
+        val port = tailOf(File(logDir, "port_log.txt"), maxLines)
+        val core = tailOf(File(logDir, "azahar_log.txt"), maxLines)
+
+        val parts = mutableListOf(header)
+        parts += if (port.isEmpty()) "port_log.txt: not written yet" else "port log\n$port"
+        parts += if (core.isEmpty()) {
+            "azahar_log.txt: not written yet"
+        } else {
+            "core log\n$core"
+        }
