@@ -1,1 +1,2 @@
-PLACEHOLDER
+   private lateinit var perf: TextView
+    private
