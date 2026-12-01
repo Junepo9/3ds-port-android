@@ -1,1 +1,20 @@
-PLACEHOLDER
+G_GRANT_READ_URI_PERMISSION)
+        }
+        startActivityForResult(intent, REQ_SYSDATA)
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK) return
+        val uri: Uri = data?.data ?: return
+        when (requestCode) {
+            REQ_GAME -> {
+                setStatus("3DS PORT · file selected")
+                setDetail("copying the game into app storage…")
+                Thread({ copyGame(uri) }, "PortCopy").start()
+            }
+            REQ_SYSDATA -> {
+                setDetail("importing system files…")
+                Thread({ importSysdata(uri) }, "PortSysdata").start()
+            }
+ 
