@@ -1,18 +1,1 @@
-name: Native core
-on:
-  push:
-    branches: [main]
-  workflow_dispatch:
-
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Combine port chunks
-        run: |
-          bash combine_port.sh
-          ls -la port/
-      - name: Build core
-        run: |
-          echo "Building..."
+PLACEHOLDER
