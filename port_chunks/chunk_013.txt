@@ -1,1 +1,26 @@
-PLACEHOLDER
+etPadding(dp(14), dp(10), dp(14), dp(8))
+            isClickable = true
+            background = GradientDrawable().apply {
+                setColor(PANEL)
+                cornerRadius = dp(12).toFloat()
+            }
+        }
+        box.addView(TextView(this).apply {
+            text = title
+            setTextColor(TEAL)
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        return box
+    }
+
+    private fun buildSettingsOverlay(): FrameLayout {
+        val overlay = FrameLayout(this).apply {
+            setBackgroundColor(0xCC000000.toInt())
+            isClickable = true
+            setOnClickListener { hideSettings() }
+        }
+
+        val box = panel("settings")
+
+        dualButton = actionButto
