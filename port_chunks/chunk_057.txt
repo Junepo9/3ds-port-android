@@ -1,1 +1,22 @@
-PLACEHOLDER
+       setDetail("waiting for the render surface…")
+            return
+        }
+        if (coreStarted) {
+            setDetail("already running · press Stop to end it")
+            return
+        }
+        if (!storageReady) {
+            setDetail("storage is still starting up…")
+            return
+        }
+        val missing = missingSysdataFiles()
+        if (missing.contains("shared_font.bin")) {
+            setStatus("3DS PORT · missing system files")
+            setDetail(
+                "missing: ${missing.joinToString(", ")} · " +
+                    "press Sysdata to import a zip of your sysdata folder"
+            )
+            portLog("boot blocked · missing ${missing.joinToString(", ")}")
+            return
+        }
+     
