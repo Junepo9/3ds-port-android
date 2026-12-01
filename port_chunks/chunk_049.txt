@@ -1,1 +1,18 @@
-PLACEHOLDER
+ENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        startActivityForResult(intent, REQ_GAME)
+    }
+
+    /**
+     * The core's system files (`sysdata`: shared font and friends) cannot be dropped into
+     * `Android/data/…` from a file manager on modern Android, so they are imported here from a
+     * zip instead. A game that needs them stops at the boot screen without them.
+     */
+    private fun pickSysdata() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            addFlags(Intent.FLA
