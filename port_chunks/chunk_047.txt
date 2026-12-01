@@ -1,1 +1,17 @@
-PLACEHOLDER
+                ?.maxByOrNull { it.lastModified() }
+                    ?.absolutePath
+
+                storageReady = true
+                portLog("storage ready · user dir ${dir.absolutePath}")
+                portLog(
+                    "settings · gpu=$gpuApi res=${resScale}x shader-cache=1 vsync=0 " +
+                        "frame-limit=100"
+                )
+                gamePath?.let { portLog("game found on start: $it") }
+
+                setStatus("3DS PORT · core ready")
+                val missing = missingSysdataFiles()
+                setDetail(
+                    if (gamePath == null) {
+                        "native core linked · press the gear, then Game, to pick your .3ds"
+                    } else if (missing.conta
