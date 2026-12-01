@@ -1,1 +1,22 @@
-PLACEHOLDER
+      NativeLibrary.addDefaultSetting(key, value)
+            NativeLibrary.reloadSettings()
+        } catch (t: Throwable) {
+            portLog("setting $key=$value failed: ${t.javaClass.simpleName}: ${t.message}")
+        }
+    }
+
+    private fun toggleGpu() {
+        gpuApi = if (gpuApi == GPU_VULKAN) GPU_OPENGL else GPU_VULKAN
+        applySetting("graphics_api", gpuApi.toString())
+        updatePerfButtons()
+        setDetail(
+            if (gpuApi == GPU_VULKAN) "Vulkan renderer · press Stop then Start to use it"
+            else "OpenGL ES renderer · press Stop then Start to use it"
+        )
+    }
+
+    private fun toggleResolution() {
+        resScale = when (resScale) {
+            1 -> 2
+            2 -> 3
+            else -> 1
