@@ -1,1 +1,17 @@
-PLACEHOLDER
+ail(line: String) {
+        ui.post { detail.text = line }
+    }
+
+    /**
+     * The core stores config, logs, shaders, system files and saves in a user directory we own.
+     * `setUserDirectory` is what makes the core resolve all of those inside it — without it the
+     * core falls back to "/" on Android and silently writes nothing anywhere.
+     */
+    private fun prepareStorage() {
+        Thread({
+            try {
+                val base = getExternalFilesDir(null) ?: filesDir
+                val dir = File(base, "citra").apply { mkdirs() }
+                userDir = dir
+                NativeLibrary.setUserDirectory(dir.absolutePath)
+                // The core's Android file IO (TranslateFilePath / Exists / CreateFullPath) resolves
