@@ -1,1 +1,15 @@
-PLACEHOLDER
+re stopped")
+                setDetail("${t.javaClass.simpleName}: ${t.message}")
+                portLog("core threw: ${t.javaClass.simpleName}: ${t.message}")
+            } finally {
+                coreStarted = false
+                stopFpsPoll()
+                val ran = System.currentTimeMillis() - startedAt
+                portLog("core returned after $ran ms")
+                val coreLogSize = coreLogFile()?.length() ?: 0L
+                if (ran < 4000L) {
+                    // A boot that gives up this fast always leaves a reason somewhere; show it
+                    // instead of making the user dig through the file system for it.
+                    setStatus("3DS PORT · boot did not finish")
+                    setDetail(
+   
