@@ -1,1 +1,18 @@
-PLACEHOLDER
+ maxLines: Int): String {
+        if (file == null || !file.isFile) return ""
+        val lines = try {
+            file.readLines()
+        } catch (t: Throwable) {
+            return "could not read ${file.absolutePath}: ${t.javaClass.simpleName}: ${t.message}"
+        }
+        if (lines.isEmpty()) return "${file.name} is empty (0 bytes)"
+        val tail = lines.takeLast(maxLines)
+        return "${file.name} · ${lines.size} lines · last ${tail.size}\n" + tail.joinToString("\n")
+    }
+
+    private fun readLog(maxLines: Int): String {
+        val base = userDir ?: return "the app has not prepared its storage yet"
+        val logDir = File(base, "log")
+        val listing = try {
+            (logDir.listFiles() ?: emptyArray<File>())
+    
