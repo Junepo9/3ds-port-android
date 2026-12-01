@@ -1,1 +1,24 @@
-PLACEHOLDER
+  text = "\u2699"
+            setTextColor(Color.WHITE)
+            textSize = 19f
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                setColor(DIMMED)
+                cornerRadius = dp(8).toFloat()
+            }
+            setOnClickListener { toggleSettings() }
+        }
+        topRow.addView(gearButton, LinearLayout.LayoutParams(dp(38), dp(38)))
+        bar.addView(topRow)
+
+        detail = TextView(this).apply {
+            text = "loading the native core…"
+            setTextColor(Color.LTGRAY)
+            textSize = 10f
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        bar.addView(detail)
+
+        perf = TextView(this).apply {
+            
