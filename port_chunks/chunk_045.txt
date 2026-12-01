@@ -1,1 +1,11 @@
-PLACEHOLDER
+0%.
+                NativeLibrary.addDefaultSetting("graphics_api", gpuApi.toString())
+                NativeLibrary.addDefaultSetting("resolution_factor", resScale.toString())
+                NativeLibrary.addDefaultSetting("use_hw_shader", "1")
+                NativeLibrary.addDefaultSetting("use_shader_jit", "1")
+                NativeLibrary.addDefaultSetting("shaders_accurate_mul", "0")
+                NativeLibrary.addDefaultSetting("use_disk_shader_cache", "1")
+                NativeLibrary.addDefaultSetting("async_shader_compilation", "1")
+                NativeLibrary.addDefaultSetting("disable_spirv_optimizer", "1")
+                NativeLibrary.addDefaultSetting("use_skip_duplicate_frames", "1")
+                NativeLibrary.addD
