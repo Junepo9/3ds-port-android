@@ -1,1 +1,21 @@
-PLACEHOLDER
+out.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        box.addView(row(
+            actionButton("Share") { shareLog() },
+            actionButton("Reload") { logText.text = readLog(LOG_TAIL_LINES) },
+            actionButton("Close") { hideLog() }
+        ))
+
+        overlay.addView(box, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ).apply { setMargins(dp(10), dp(8), dp(10), dp(8)) })
+        return overlay
+    }
+
+    private fun toggleSettings() {
+        if (settingsOverlay.visibility == View.VISIBLE) {
+            hideSettings()
+        } else {
+            logOverlay.visibility = View.GONE
+            updateModeButtons()
+            up
