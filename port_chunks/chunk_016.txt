@@ -1,1 +1,25 @@
-PLACEHOLDER
+ns(dp(8), dp(8), dp(8), dp(8))
+        })
+        return overlay
+    }
+
+    private fun buildLogOverlay(): FrameLayout {
+        val overlay = FrameLayout(this).apply {
+            setBackgroundColor(0xDD000000.toInt())
+            isClickable = true
+            setOnClickListener { hideLog() }
+        }
+
+        val box = panel("core log")
+        logText = TextView(this).apply {
+            setTextColor(0xFFB9C6C2.toInt())
+            textSize = 9f
+            typeface = Typeface.MONOSPACE
+            setTextIsSelectable(true)
+            setText("press Reload")
+        }
+        val scroller = ScrollView(this).apply {
+            addView(logText)
+            setPadding(0, dp(6), 0, dp(6))
+        }
+        box.addView(scroller, LinearLay
