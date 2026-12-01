@@ -1,1 +1,15 @@
-PLACEHOLDER
+efaultSetting("texture_sampling", "0")
+                NativeLibrary.addDefaultSetting("texture_filter", "0")
+                NativeLibrary.addDefaultSetting("use_vsync", "0")
+                NativeLibrary.addDefaultSetting("use_frame_limit", "1")
+                NativeLibrary.addDefaultSetting("frame_limit", "100")
+                NativeLibrary.addDefaultSetting("cpu_clock_percentage", "100")
+
+                NativeLibrary.createConfigFile()
+                NativeLibrary.reloadSettings()
+
+                // A game copied in an earlier session is still there; no need to pick it again.
+                val games = File(dir, "games").apply { mkdirs() }
+                gamePath = games.listFiles()
+                    ?.filter { it.isFile }
+    
