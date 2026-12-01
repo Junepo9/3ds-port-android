@@ -1,1 +1,17 @@
-PLACEHOLDER
+uttonType.BUTTON_X, dp(46), dp(46), 14f))
+        topRow.addView(padButton("Y", NativeLibrary.ButtonType.BUTTON_Y, dp(46), dp(46), 14f))
+        val bottomRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            isMotionEventSplittingEnabled = true
+        }
+        bottomRow.addView(padButton("A", NativeLibrary.ButtonType.BUTTON_A, dp(46), dp(46), 14f))
+        bottomRow.addView(padButton("B", NativeLibrary.ButtonType.BUTTON_B, dp(46), dp(46), 14f))
+        column.addView(centeredRow(topRow))
+        column.addView(centeredRow(bottomRow))
+        return column
+    }
+
+    private fun startSelect(): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+    
