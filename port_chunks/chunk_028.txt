@@ -1,1 +1,20 @@
-PLACEHOLDER
+        return parts.joinToString("\n\n")
+    }
+
+    /** The last line that names a failure, so the status bar can say why the boot stopped. */
+    private fun lastErrorLine(): String? {
+        val lines = try {
+            coreLogFile()?.takeIf { it.isFile }?.readLines() ?: return null
+        } catch (_: Throwable) {
+            return null
+        }
+        return lines.lastOrNull { line ->
+            line.contains("ERROR") || line.contains("CRITICAL") || line.contains("Fatal")
+        }?.takeLast(170)
+    }
+
+    private fun shareLog() {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "3DS PORT core log")
+            putExtra(Intent.EXTRA_TEXT, readLog(LOG
