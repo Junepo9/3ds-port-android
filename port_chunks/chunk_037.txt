@@ -1,1 +1,17 @@
-PLACEHOLDER
+on("\u25C0", NativeLibrary.ButtonType.DPAD_LEFT, dp(42), dp(42), 13f))
+        middle.addView(padButton("\u25BC", NativeLibrary.ButtonType.DPAD_DOWN, dp(42), dp(42), 13f))
+        middle.addView(padButton("\u25B6", NativeLibrary.ButtonType.DPAD_RIGHT, dp(42), dp(42), 13f))
+        column.addView(centeredRow(middle))
+        return column
+    }
+
+    private fun faceButtons(): View {
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            isMotionEventSplittingEnabled = true
+        }
+        val topRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            isMotionEventSplittingEnabled = true
+        }
+        topRow.addView(padButton("X", NativeLibrary.B
