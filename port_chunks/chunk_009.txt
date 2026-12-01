@@ -1,1 +1,20 @@
-PLACEHOLDER
+text = ""
+            setTextColor(TEAL)
+            textSize = 10f
+            typeface = Typeface.MONOSPACE
+            maxLines = 1
+        }
+        bar.addView(perf)
+
+        content.addView(bar, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        // ---- the emulator viewport with the controls on top of it
+        val viewport = FrameLayout(this).apply { isMotionEventSplittingEnabled = true }
+
+        surfaceView = SurfaceView(this)
+        surfaceView.holder.addCallback(this)
+        viewport.addView(surfaceView, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+
+        viewport.addView(leftCluster(),
