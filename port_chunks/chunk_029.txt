@@ -1,1 +1,25 @@
-PLACEHOLDER
+_TAIL_LINES))
+        }
+        try {
+            startActivity(Intent.createChooser(send, "share the core log"))
+        } catch (t: Throwable) {
+            setDetail("no share sheet on this device: ${t.message}")
+        }
+    }
+
+    private fun padButton(
+        label: String,
+        buttonId: Int,
+        width: Int,
+        height: Int,
+        textSize: Float
+    ): TextView {
+        val view = TextView(this).apply {
+            text = label
+            setTextColor(Color.WHITE)
+            this.textSize = textSize
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                setColor(DIMMED)
+                cornerRadius = minOf(width, height) 
