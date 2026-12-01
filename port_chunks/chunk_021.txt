@@ -1,1 +1,17 @@
-PLACEHOLDER
+ync
+        applySetting("use_vsync", if (vsync) "1" else "0")
+        updatePerfButtons()
+        setDetail(if (vsync) "VSync on · no tearing, a little more input delay" else "VSync off · lowest input delay")
+    }
+
+    private fun updatePerfButtons() {
+        ui.post {
+            if (::gpuButton.isInitialized) {
+                gpuButton.text = "GPU: " + if (gpuApi == GPU_VULKAN) "Vulkan" else "OpenGL"
+            }
+            if (::resButton.isInitialized) resButton.text = "Res: ${resScale}x"
+            if (::cacheButton.isInitialized) {
+                cacheButton.text = "Cache: " + if (shaderCache) "on" else "off"
+            }
+            if (::vsyncButton.isInitialized) {
+                vsyncButton.text = "Vsync: " + if (vsync) 
