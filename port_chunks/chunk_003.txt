@@ -1,1 +1,21 @@
-PLACEHOLDER
+ log the log screen loads; the files themselves are untouched. */
+        const val LOG_TAIL_LINES = 400
+
+        // Settings::LayoutOption as the core's Android build sees it (see jni/default_ini.h).
+        const val LAYOUT_DUAL = 0   // both screens, stacked vertically
+        const val LAYOUT_SINGLE = 1 // one screen at a time
+
+        // Settings::GraphicsAPI: 1 = OpenGL ES, 2 = Vulkan (the core's own default).
+        const val GPU_OPENGL = 1
+        const val GPU_VULKAN = 2
+
+        val TEAL = 0xFF26C4A0.toInt()
+        val PANEL = 0xF0101418.toInt()
+        val DIMMED = 0x5526C4A0.toInt()
+    }
+
+    private val ui = Handler(Looper.getMainLooper())
+
+    private lateinit var status: TextView
+    private lateinit var detail: TextView
+ 
