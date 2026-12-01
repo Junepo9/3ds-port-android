@@ -1,1 +1,21 @@
-PLACEHOLDER
+{target.length()} bytes")
+            setStatus("3DS PORT · game ready")
+            setDetail("${target.name} · ${target.length() / (1024 * 1024)} MB\nbooting it now")
+            startCore()
+        } catch (t: Throwable) {
+            portLog("game copy failed: ${t.javaClass.simpleName}: ${t.message}")
+            setStatus("3DS PORT · could not read that file")
+            setDetail("${t.javaClass.simpleName}: ${t.message}")
+        }
+    }
+
+    private fun importSysdata(uri: Uri) {
+        val base = userDir
+        if (base == null) {
+            setDetail("storage is still starting up…")
+            return
+        }
+        val target = File(base, "sysdata").apply { mkdirs() }
+        var files = 0
+        try {
+            contentRe
