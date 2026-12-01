@@ -1,1 +1,19 @@
-PLACEHOLDER
+   if (missing.isNotEmpty()) {
+            setDetail(
+                "warning: ${missing.joinToString(", ")} missing " +
+                    "(only needed for encrypted dumps) · booting anyway"
+            )
+            portLog("booting with missing ${missing.joinToString(", ")}")
+        }
+        coreStarted = true
+        setStatus("3DS PORT · booting")
+        setDetail(File(path).name)
+        portLog("boot · $path · ${File(path).length()} bytes · gpu=$gpuApi")
+        NativeLibrary.surfaceChanged(surface!!)
+        startFpsPoll()
+        Thread({
+            val startedAt = System.currentTimeMillis()
+            try {
+                NativeLibrary.run(path)
+            } catch (t: Throwable) {
+                setStatus("3DS PORT · co
