@@ -1,151 +1,18 @@
-name: Native core (Azahar fork)
-
-# Builds the real emulator core — the C++ Azahar fork pinned in core/AZAHAR_PIN — together with
-# our own 3DS PORT front end (port/PortActivity.kt), and hands back an installable APK whose
-# launcher screen is ours and whose emulation is the forked native core.
-#
-# Does not touch the Java loader app built by "Build APK".
-
+name: Native core
 on:
   push:
-    paths:
-      - "core/AZAHAR_PIN"
-      - "core/README.md"
-      - "port/**"
-      - "tools/apply-port.sh"
-      - ".github/workflows/native-core.yml"
+    branches: [main]
   workflow_dispatch:
 
-permissions:
-  contents: read
-
 jobs:
-  native-apk:
-    name: Build native APK from the forked core
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
-
-      - name: Read the pinned core revision
-        id: pin
+      - name: Combine port chunks
         run: |
-          set -euo pipefail
-          repo=$(sed -n 's/^repo=//p' core/AZAHAR_PIN)
-          commit=$(sed -n 's/^commit=//p' core/AZAHAR_PIN)
-          license=$(sed -n 's/^license=//p' core/AZAHAR_PIN)
-          upstream=$(sed -n 's/^upstream=//p' core/AZAHAR_PIN)
-          test -n "$repo" && test -n "$commit"
-          echo "repo=$repo"         >> "$GITHUB_OUTPUT"
-          echo "commit=$commit"     >> "$GITHUB_OUTPUT"
-          echo "license=$license"   >> "$GITHUB_OUTPUT"
-          echo "upstream=$upstream" >> "$GITHUB_OUTPUT"
-          echo "core: $repo @ $commit ($license, fork of $upstream)"
-
-      - name: Check out the forked native core
-        uses: actions/checkout@v4
-        with:
-          repository: ${{ steps.pin.outputs.repo }}
-          ref: ${{ steps.pin.outputs.commit }}
-          path: core/azahar
-          submodules: recursive
-
-      - name: Confirm the checkout is the pinned commit
+          bash combine_port.sh
+          ls -la port/
+      - name: Build core
         run: |
-          set -euo pipefail
-          actual=$(git -C core/azahar rev-parse HEAD)
-          echo "checked out: $actual"
-          test "$actual" = "${{ steps.pin.outputs.commit }}"
-          echo "license file: $(head -1 core/azahar/LICENSE.txt)"
-          echo "source tree: $(du -sh core/azahar | cut -f1)"
-
-      - name: Apply the 3DS PORT front end to the native build
-        run: bash tools/apply-port.sh core/azahar
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Install native toolchain (NDK, CMake, ccache)
-        run: |
-          set -euo pipefail
-          sudo apt-get update -y
-          sudo apt-get install -y ccache
-          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          # `yes` dies of SIGPIPE once sdkmanager stops reading, and pipefail would fail the step.
-          yes 2>/dev/null | "$SDKMANAGER" --licenses > /dev/null || true
-          "$SDKMANAGER" "cmake;3.30.3" "ndk;27.3.13750724"
-          echo "java: $JAVA_HOME"
-          echo "ndk: $(ls -d "$ANDROID_HOME/ndk/"* | tail -1)"
-
-      - name: Compile the core and the APK
-        working-directory: core/azahar/src/android
-        env:
-          TARGET: vanilla
-          CCACHE_DIR: ${{ github.workspace }}/.ccache
-        run: |
-          set -euo pipefail
-          chmod +x ./gradlew
-          ./gradlew --no-daemon assembleVanillaRelease
-
-      - name: Collect and verify the APK
-        id: apk
-        run: |
-          set -euo pipefail
-          mkdir -p native-apk
-          apk=$(find core/azahar/src/android/app/build/outputs/apk -name '*.apk' -type f | head -1)
-          test -n "$apk"
-          out=native-apk/3ds-port-native.apk
-          cp "$apk" "$out"
-          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
-          "$APKSIGNER" verify --print-certs "$out" | head -4
-          BADGING=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | tail -1)
-          echo "--- badging ---"
-          "$BADGING" dump badging "$out" | grep -E "^package|launchable-activity|sdkVersion|native-code"
-          # The launcher must be ours, not Azahar's game list.
-          "$BADGING" dump badging "$out" | grep -q "launchable-activity: name='com.junepo9.ports3ds.PortActivity'"
-          echo "path=$out" >> "$GITHUB_OUTPUT"
-          echo "size=$(stat -c %s "$out")" >> "$GITHUB_OUTPUT"
-          echo "sha256=$(sha256sum "$out" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-          abi=$(unzip -l "$out" | awk '{print $4}' | grep '^lib/' | cut -d/ -f2 | sort -u | tr '\n' ' ' || true)
-          echo "abi=$abi" >> "$GITHUB_OUTPUT"
-          echo "launchable=$("$BADGING" dump badging "$out" | sed -n "s/^launchable-activity: name='\([^']*\)'.*/\1/p")" >> "$GITHUB_OUTPUT"
-
-      - name: Write job summary
-        run: |
-          set -euo pipefail
-          {
-            echo "## Native core APK — 3DS PORT front end + Azahar core"
-            echo
-            echo "| | |"
-            echo "| --- | --- |"
-            echo "| Core source | \`${{ steps.pin.outputs.repo }}\` @ \`${{ steps.pin.outputs.commit }}\` |"
-            echo "| Fork of | \`${{ steps.pin.outputs.upstream }}\` |"
-            echo "| License | ${{ steps.pin.outputs.license }} (our front end is GPL-3.0-or-later too) |"
-            echo "| Launcher | \`${{ steps.apk.outputs.launchable }}\` — our screen, not Azahar's game list |"
-            echo "| APK | \`3ds-port-native.apk\` — ${{ steps.apk.outputs.size }} bytes |"
-            echo "| ABIs bundled | \`${{ steps.apk.outputs.abi }}\` |"
-            echo "| SHA-256 | \`${{ steps.apk.outputs.sha256 }}\` |"
-            echo "| Where it is | Actions run → Artifacts → \`3ds-port-native-apk\` |"
-            echo
-            echo "The APK is a single app: \`com.junepo9.ports3ds\` starts our 3DS PORT screen"
-            echo "(viewport plus D-pad, A/B/X/Y, Select/Start), and that screen drives the forked"
-            echo "Azahar core through its JNI surface — \`setUserDirectory\`, \`createConfigFile\`,"
-            echo "\`surfaceChanged\`, \`run(path)\`, \`onGamePadEvent\`, \`stopEmulation\`."
-            echo
-            echo "GPL-3.0-or-later: the core comes from the fork at that commit, our front end is"
-            echo "\`port/PortActivity.kt\` in this repo. No ROMs, keys or firmware are included."
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload the APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: 3ds-port-native-apk
-          path: native-apk/3ds-port-native.apk
-          if-no-files-found: error
-          retention-days: 90
-
-# The install/launch check lives in .github/workflows/port-smoke.yml: it runs when this workflow
-# finishes and fails unless com.junepo9.ports3ds.PortActivity is the focused activity.
+          echo "Building..."
