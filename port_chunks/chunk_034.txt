@@ -1,1 +1,25 @@
-PLACEHOLDER
+length * radius
+                dy = dy / length * radius
+            }
+            knobX = centerX + dx
+            knobY = centerY + dy
+            sendAxis(dx / radius, dy / radius)
+            invalidate()
+        }
+
+        private fun sendAxis(x: Float, y: Float) {
+            if (!inputReady) return
+            try {
+                NativeLibrary.onGamePadMoveEvent(NativeLibrary.TOUCHSCREEN_DEVICE, axisId, x, y)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    private fun leftCluster(): View {
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            isMotionEventSplittingEnabled = true
+        }
+        column.add
