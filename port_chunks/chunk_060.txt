@@ -1,1 +1,25 @@
-PLACEHOLDER
+                     "core returned in ${ran} ms · core log $coreLogSize bytes · " +
+                            (lastErrorLine() ?: "press Log")
+                    )
+                    ui.post { showLog() }
+                } else {
+                    setStatus("3DS PORT · game closed")
+                    setDetail("press Start to boot again")
+                }
+            }
+        }, "PortEmulation").start()
+    }
+
+    private fun stopCore() {
+        try {
+            NativeLibrary.stopEmulation()
+        } catch (_: Throwable) {
+        }
+        coreStarted = false
+        stopFpsPoll()
+        portLog("stopped by the user")
+        setStatus("3DS PORT · stopped")
+        setDetail("press Start to boot again")
+    }
+
+    private fu
