@@ -1,1 +1,24 @@
-PLACEHOLDER
+// 3DS PORT front end for the forked Azahar core.
+// Copyright (C) 2024-2026 June_p09 (Junepo9)
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package org.citra.citra_emu
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.content.SharedPreferences
+import android.net.Uri
+import android.os.Bundle
+import android.os.Environment
+import android.provider.DocumentsContract
+import android.util.Log
+import android.view.Surface
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.widget.Toast
+import androidx.preference.PreferenceManager
+import org.citra.citra_emu.NativeLibrary
+import org.citra.citra_emu.utils.PermissionsHandler
+import java.io.File
+import java.io.FileOutputStream
