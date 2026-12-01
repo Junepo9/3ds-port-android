@@ -1,1 +1,18 @@
-PLACEHOLDER
+n("Dual") { setLayoutMode(LAYOUT_DUAL) }
+        singleButton = actionButton("Single") { setLayoutMode(LAYOUT_SINGLE) }
+
+        box.addView(row(
+            actionButton("Game") { hideSettings(); pickGame() },
+            actionButton("Start") { hideSettings(); startCore() },
+            actionButton("Stop") { hideSettings(); stopCore() }
+        ))
+        box.addView(row(
+            dualButton,
+            singleButton,
+            actionButton("Swap") { toggleSwap() }
+        ))
+
+        // Speed: the three settings that decide whether the phone holds 30 fps.
+        gpuButton = actionButton("GPU: Vulkan") { toggleGpu() }
+        resButton = actionButton("Res: 1x") { toggleResolution() }
+        cacheButton = actionButton("Cache: on") 
