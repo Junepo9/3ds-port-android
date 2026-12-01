@@ -1,1 +1,16 @@
-PLACEHOLDER
+  surface = null
+        try {
+            NativeLibrary.surfaceDestroyed()
+        } catch (_: Throwable) {
+        }
+    }
+
+    override fun onDestroy() {
+        stopFpsPoll()
+        try {
+            NativeLibrary.stopEmulation()
+        } catch (_: Throwable) {
+        }
+        super.onDestroy()
+    }
+}
