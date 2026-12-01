@@ -1,1 +1,24 @@
-PLACEHOLDER
+ON.SDK_INT >= Build.VERSION_CODES.R) {
+            display?.rotation ?: Surface.ROTATION_0
+        } else {
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay.rotation
+        }
+
+    // --------------------------------------------------------- surface events
+
+    override fun surfaceCreated(holder: SurfaceHolder) {
+        surface = holder.surface
+        if (gamePath != null && storageReady) startCore()
+    }
+
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+        surface = holder.surface
+        try {
+            NativeLibrary.updateFramebuffer(false)
+        } catch (_: Throwable) {
+        }
+    }
+
+    override fun surfaceDestroyed(holder: SurfaceHolder) {
+      
