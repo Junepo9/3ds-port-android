@@ -1,1 +1,27 @@
-PLACEHOLDER
+      if (gpuApi == GPU_VULKAN) "Vulkan" else "OpenGL", resScale
+                        )
+                    } else {
+                        ""
+                    }
+                } catch (_: Throwable) {
+                    ""
+                }
+                perf.text = line
+                ui.postDelayed(this, 1000L)
+            }
+        }
+        fpsPoll = tick
+        ui.postDelayed(tick, 1000L)
+    }
+
+    private fun stopFpsPoll() {
+        fpsPoll?.let { ui.removeCallbacks(it) }
+        fpsPoll = null
+        perf.text = ""
+    }
+
+    // --------------------------------------------------------------- core log
+
+    /**
+     * Two files live in `<user dir>/log`: the core's own `azahar_log.txt`, and `port_log.txt`,
+     * which t
