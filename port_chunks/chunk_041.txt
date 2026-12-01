@@ -1,1 +1,23 @@
-PLACEHOLDER
+   }
+
+    private fun updateModeButtons() {
+        ui.post {
+            if (!::dualButton.isInitialized) return@post
+            dualButton.background = GradientDrawable().apply {
+                setColor(if (layoutMode == LAYOUT_DUAL) TEAL else 0x5533FFFF.toInt())
+                cornerRadius = dp(8).toFloat()
+            }
+            singleButton.background = GradientDrawable().apply {
+                setColor(if (layoutMode == LAYOUT_SINGLE) TEAL else 0x5533FFFF.toInt())
+                cornerRadius = dp(8).toFloat()
+            }
+        }
+    }
+
+    // --------------------------------------------------------- core plumbing
+
+    private fun setStatus(line: String) {
+        ui.post { status.text = line }
+    }
+
+    private fun setDet
