@@ -1,1 +1,20 @@
-PLACEHOLDER
+        isMotionEventSplittingEnabled = true
+        }
+        row.addView(padButton("SEL", NativeLibrary.ButtonType.BUTTON_SELECT, dp(58), dp(40), 11f))
+        row.addView(padButton("STA", NativeLibrary.ButtonType.BUTTON_START, dp(58), dp(40), 11f))
+        return row
+    }
+
+    private fun centeredRow(child: View): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            isMotionEventSplittingEnabled = true
+        }
+        row.addView(child)
+        return row
+    }
+
+    private fun bottomStart(): FrameLayout.LayoutParams =
+        FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutPar
