@@ -1,1 +1,22 @@
-PLACEHOLDER
+/ 2f
+            }
+            setOnTouchListener { v, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        sendButton(buttonId, true); v.alpha = 0.6f
+                    }
+                    MotionEvent.ACTION_UP,
+                    MotionEvent.ACTION_CANCEL -> {
+                        sendButton(buttonId, false); v.alpha = 1f
+                    }
+                }
+                true
+            }
+        }
+        val params = LinearLayout.LayoutParams(width, height)
+        params.setMargins(dp(3), dp(3), dp(3), dp(3))
+        view.layoutParams = params
+        return view
+    }
+
+    /** Analog stick: drag anywhere on the pad, the knob follows and the core get
