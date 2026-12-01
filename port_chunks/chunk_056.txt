@@ -1,1 +1,22 @@
-PLACEHOLDER
+sFile) continue
+            val found = dir.walkTopDown().firstOrNull { it.isFile && it.name == name }
+            if (found != null) {
+                try { found.copyTo(File(dir, name), overwrite = true); found.delete() } catch (_: Throwable) { }
+            }
+        }
+        return needed.filter { !File(dir, it).isFile }
+    }
+
+    private fun startCore() {
+        val path = gamePath
+        if (path == null) {
+            setDetail("press Game and pick the .3ds image you dumped from your own cartridge")
+            return
+        }
+        if (!File(path).isFile) {
+            gamePath = null
+            setDetail("that game file is gone · press Game to pick it again")
+            return
+        }
+        if (surface == null) {
+     
