@@ -1,1 +1,12 @@
-PLACEHOLDER
+
+                // paths through SharedPreferences "CITRA_DIRECTORY", not through setUserDirectory's
+                // C++ g_paths. Without this, every CreateFullPath returns false and the core falls
+                // back to "/" for all of its subdirectories (log, sysdata, shader, sdmc), so
+                // azahar_log.txt is never written and the boot dies in a few milliseconds.
+                try {
+                    org.citra.citra_emu.utils.PermissionsHandler.setCitraDirectory(dir.absolutePath)
+                } catch (_: Throwable) { }
+                try {
+                    val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(
+                        org.citra.citra_emu.CitraApplication.appContext
+   
