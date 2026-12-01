@@ -1,1 +1,22 @@
-PLACEHOLDER
+     }
+
+        private var centerX = 0f
+        private var centerY = 0f
+        private var radius = 1f
+        private var knobX = 0f
+        private var knobY = 0f
+
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            super.onSizeChanged(w, h, oldw, oldh)
+            centerX = w / 2f
+            centerY = h / 2f
+            radius = minOf(w, h) / 2f - dp(5)
+            knobX = centerX
+            knobY = centerY
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            canvas.drawCircle(centerX, centerY, radius, discPaint)
+            canvas.drawCircle(centerX, centerY, radius, ringPaint)
+            canvas.drawCircle(knobX, knobY, radius * 0.40f, knobPaint)
+            canvas.drawText(captio
