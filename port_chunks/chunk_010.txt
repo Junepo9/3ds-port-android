@@ -1,1 +1,16 @@
-PLACEHOLDER
+ bottomStart())
+        viewport.addView(rightCluster(), bottomEnd())
+        viewport.addView(startSelect(), bottomCenter())
+
+        content.addView(viewport, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        root.addView(content, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+
+        settingsOverlay = buildSettingsOverlay().apply { visibility = View.GONE }
+        root.addView(settingsOverlay, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+
+        logOverlay = buildLogOverlay().apply { visibility = View.GONE }
+        root.addView(logOverlay, FrameLayout.LayoutPar
