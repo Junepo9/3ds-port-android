@@ -1,1 +1,18 @@
-PLACEHOLDER
+h(target.canonicalPath + File.separator)) {
+                                out.parentFile?.mkdirs()
+                                out.outputStream().use { zip.copyTo(it, 1 shl 16) }
+                                files++
+                            }
+                        }
+                        zip.closeEntry()
+                    }
+                }
+            }
+        } catch (t: Throwable) {
+            portLog("sysdata import failed: ${t.javaClass.simpleName}: ${t.message}")
+            setDetail("could not read that zip: ${t.message}")
+            return
+        }
+        portLog("imported $files system file(s) into ${target.absolutePath}")
+        setStatus("3DS PORT · system files added")
+        setDetail("$files file(s) 
