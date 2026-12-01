@@ -1,1 +1,19 @@
-PLACEHOLDER
+View(padButton("L", NativeLibrary.ButtonType.TRIGGER_L, dp(64), dp(28), 13f))
+        column.addView(stick("circle pad", NativeLibrary.ButtonType.STICK_LEFT, dp(140)))
+        column.addView(dpad())
+        return column
+    }
+
+    private fun rightCluster(): View {
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            isMotionEventSplittingEnabled = true
+        }
+        column.addView(padButton("R", NativeLibrary.ButtonType.TRIGGER_R, dp(64), dp(28), 13f))
+        column.addView(stick("c-stick", NativeLibrary.ButtonType.STICK_C, dp(120)))
+        column.addView(faceButtons())
+        return column
+    }
+
+    private fun stick(caption: St
