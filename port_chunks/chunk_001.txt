@@ -1,1 +1,22 @@
-PLACEHOLDER_CONTENT_CHUNK_1
+e, the screen layout (both 3DS screens or one), the renderer and the
+// speed settings (resolution, disk shader cache, VSync), importing the core's system files, and
+// the log — which the app shows by itself when a boot does not get anywhere.
+
+package com.junepo9.ports3ds
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.OpenableColumns
+import android.text.TextUtils
+import android.view
