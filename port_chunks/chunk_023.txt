@@ -1,1 +1,22 @@
-PLACEHOLDER
+tFiles()?.forEach { deleteTree(it) }
+        }
+        file.delete()
+    }
+
+    // ------------------------------------------------------------- fps readout
+
+    private fun startFpsPoll() {
+        stopFpsPoll()
+        val tick = object : Runnable {
+            override fun run() {
+                if (!coreStarted) {
+                    perf.text = ""
+                    return
+                }
+                val line = try {
+                    val stats = NativeLibrary.getPerfStats()
+                    if (stats.size >= 3 && stats[1] > 0.0) {
+                        String.format(
+                            Locale.US, "%.0f fps · %.0f%% speed · %s · %dx",
+                            stats[1], stats[2] * 100.0,
+                      
