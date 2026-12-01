@@ -1,1 +1,18 @@
-PLACEHOLDER
+       }
+    }
+
+    private fun copyGame(uri: Uri) {
+        var name = "game.3ds"
+        try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor -> if (cursor.moveToFirst() && !cursor.isNull(0)) name = cursor.getString(0) }
+        } catch (_: Throwable) {
+        }
+        name = name.replace('/', '_')
+        val target = File(File(userDir ?: filesDir, "games").apply { mkdirs() }, name)
+        try {
+            target.outputStream().use { out ->
+                contentResolver.openInputStream(uri)?.use { input -> input.copyTo(out, 1 shl 20) }
+            }
+            gamePath = target.absolutePath
+            portLog("game copied to ${target.absolutePath} · $
