@@ -1,1 +1,23 @@
-PLACEHOLDER
+dDefaultSetting("layout_option", mode.toString())
+            NativeLibrary.reloadSettings()
+            NativeLibrary.updateFramebuffer(false)
+        } catch (_: Throwable) {
+        }
+        updateModeButtons()
+        setDetail(
+            if (mode == LAYOUT_SINGLE) "single screen · Swap shows the other one"
+            else "dual screen · top and bottom together"
+        )
+    }
+
+    private fun toggleSwap() {
+        screensSwapped = !screensSwapped
+        try {
+            NativeLibrary.swapScreens(screensSwapped, displayRotation())
+        } catch (_: Throwable) {
+        }
+        setDetail(if (screensSwapped) "screens swapped" else "screens back to normal")
+    }
+
+    private fun displayRotation(): Int =
+        if (Build.VERSI
