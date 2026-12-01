@@ -1,1 +1,92 @@
-PLACEHOLDER
+name: Native core (Azahar fork)
+
+on:
+  push:
+    paths:
+      - "core/AZAHAR_PIN"
+      - "core/README.md"
+      - "port/**"
+      - "tools/apply-port.sh"
+      - ".github/workflows/native-core.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-apk:
+    name: Build native APK from the forked core
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read the pinned core revision
+        id: pin
+        run: |
+          set -euo pipefail
+          repo=$(sed -n 's/^repo=//p' core/AZAHAR_PIN)
+          commit=$(sed -n 's/^commit=//p' core/AZAHAR_PIN)
+          license=$(sed -n 's/^license=//p' core/AZAHAR_PIN)
+          upstream=$(sed -n 's/^upstream=//p' core/AZAHAR_PIN)
+          test -n "$repo" && test -n "$commit"
+          echo "repo=$repo"         >> "$GITHUB_OUTPUT"
+          echo "commit=$commit"     >> "$GITHUB_OUTPUT"
+          echo "license=$license"   >> "$GITHUB_OUTPUT"
+          echo "upstream=$upstream" >> "$GITHUB_OUTPUT"
+          echo "core: $repo @ $commit ($license, fork of $upstream)"
+
+      - name: Check out the forked native core
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.pin.outputs.repo }}
+          ref: ${{ steps.pin.outputs.commit }}
+          path: core/azahar
+          submodules: recursive
+
+      - name: Confirm the checkout is the pinned commit
+        run: |
+          set -euo pipefail
+          actual=$(git -C core/azahar rev-parse HEAD)
+          echo "checked out: $actual"
+          test "$actual" = "${{ steps.pin.outputs.commit }}"
+          echo "license file: $(head -1 core/azahar/LICENSE.txt)"
+          echo "source tree: $(du -sh core/azahar | cut -f1)"
+
+      - name: Combine port chunks into PortActivity.kt
+        run: |
+          set -euo pipefail
+          bash combine_port.sh
+          ls -la port/
+          test -f port/PortActivity.kt
+          test "$(wc -c < port/PortActivity.kt)" -gt 40000
+
+      - name: Apply the 3DS PORT front end to the native build
+        run: bash tools/apply-port.sh core/azahar
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install native toolchain (NDK, CMake, ccache)
+        run: |
+          set -euo pipefail
+          sudo apt-get update -y
+          sudo apt-get install -y ccache
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes 2>/dev/null | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "cmake;3.30.3" "ndk;27.3.13750724"
+          echo "java: $JAVA_HOME"
+          echo "ndk: $(ls -d "$ANDROID_HOME/ndk/"* | tail -1)"
+
+      - name: Compile the core and the APK
+        working-directory: core/azahar/src/android
+        env:
+          TARGET: vanilla
+          CCACHE_DIR: ${{ github.workspace }}/.ccache
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew --no-daemon assembleVanillaRelease
