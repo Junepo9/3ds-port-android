@@ -1,1 +1,21 @@
-PLACEHOLDER
+{ toggleShaderCache() }
+        box.addView(row(gpuButton, resButton, cacheButton))
+
+        vsyncButton = actionButton("Vsync: off") { toggleVsync() }
+        box.addView(row(
+            vsyncButton,
+            actionButton("Sysdata") { hideSettings(); pickSysdata() },
+            actionButton("Clear cache") { clearShaderCache() }
+        ))
+
+        box.addView(row(
+            actionButton("Log") { showLog() },
+            actionButton("Share") { shareLog() },
+            actionButton("Close") { hideSettings() }
+        ))
+
+        overlay.addView(box, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            gravity = Gravity.CENTER
+            setMargi
