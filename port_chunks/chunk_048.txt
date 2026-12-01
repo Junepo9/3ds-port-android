@@ -1,1 +1,17 @@
-PLACEHOLDER
+ins("shared_font.bin")) {
+                        "${File(gamePath!!).name} · ${File(gamePath!!).length() / (1024 * 1024)} MB · " +
+                            "MISSING: ${missing.joinToString(", ")} · press Sysdata"
+                    } else {
+                        "${File(gamePath!!).name} · ${File(gamePath!!).length() / (1024 * 1024)} MB"
+                    }
+                )
+                if (gamePath != null && surface != null) startCore()
+            } catch (t: Throwable) {
+                setStatus("3DS PORT · core failed")
+                setDetail("${t.javaClass.simpleName}: ${t.message}")
+            }
+        }, "PortStorage").start()
+    }
+
+    private fun pickGame() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUM
