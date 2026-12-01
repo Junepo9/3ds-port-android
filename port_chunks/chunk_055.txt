@@ -1,1 +1,16 @@
-PLACEHOLDER
+added to sysdata · now press Start")
+    }
+
+    /**
+     * The core needs its `sysdata` folder to boot a game: at least `shared_font.bin`
+     * (the 3DS system font), and `keys.txt` for encrypted dumps. Returns the names of the
+     * ones that are missing (empty when everything is present).
+     */
+    private fun missingSysdataFiles(): List<String> {
+        val base = userDir ?: return listOf("shared_font.bin", "keys.txt")
+        val dir = File(base, "sysdata")
+        val needed = listOf("shared_font.bin", "keys.txt")
+        // Recover files that an earlier import dropped into a subfolder by moving
+        // them to the top level where the core actually looks for them.
+        for (name in needed) {
+            if (File(dir, name).i
