@@ -1,1 +1,1 @@
-<full content here>
+BASE64_PLACEHOLDER
