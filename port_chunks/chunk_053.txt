@@ -1,1 +1,11 @@
-PLACEHOLDER
+solver.openInputStream(uri)?.use { raw ->
+                ZipInputStream(BufferedInputStream(raw)).use { zip ->
+                    while (true) {
+                        val entry = zip.nextEntry ?: break
+                        if (!entry.isDirectory) {
+                            // Accept a zip of the sysdata folder itself or of its contents.
+                            // Flatten any subfolder so known files (shared_font.bin, keys.txt) land
+                            // directly in sysdata/ where the core looks for them.
+                            val relative = entry.name.replace('\\', '/').substringAfterLast('/')
+                            val out = File(target, relative)
+                            if (out.canonicalPath.startsWit
