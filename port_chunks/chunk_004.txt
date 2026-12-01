@@ -1,2 +1,18 @@
    private lateinit var perf: TextView
-    private
+    private lateinit var surfaceView: SurfaceView
+    private lateinit var dualButton: TextView
+    private lateinit var singleButton: TextView
+    private lateinit var gearButton: TextView
+    private lateinit var gpuButton: TextView
+    private lateinit var resButton: TextView
+    private lateinit var cacheButton: TextView
+    private lateinit var vsyncButton: TextView
+    private lateinit var settingsOverlay: FrameLayout
+    private lateinit var logOverlay: FrameLayout
+    private lateinit var logText: TextView
+    private var surface: Surface? = null
+
+    private var gamePath: String? = null
+    private var coreStarted = false
+    private var storageReady = false
+    private var userDir: File? = nu
