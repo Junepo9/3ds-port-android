@@ -1,1 +1,22 @@
-PLACEHOLDER
+n sendButton(buttonId: Int, pressed: Boolean) {
+        if (!inputReady) return
+        try {
+            NativeLibrary.onGamePadEvent(
+                NativeLibrary.TOUCHSCREEN_DEVICE,
+                buttonId,
+                if (pressed) NativeLibrary.ButtonState.PRESSED else NativeLibrary.ButtonState.RELEASED
+            )
+        } catch (_: Throwable) {
+        }
+    }
+
+    // ------------------------------------------------------------ screen modes
+
+    /**
+     * Both 3DS screens stacked, or a single full-size screen. The value lands in the core's
+     * config as a default, so it also survives a reboot of the app.
+     */
+    private fun setLayoutMode(mode: Int) {
+        layoutMode = mode
+        try {
+            NativeLibrary.ad
