@@ -1,1 +1,19 @@
-PLACEHOLDER
+ring, axisId: Int, size: Int): View {
+        val view = StickView(this, caption, axisId)
+        val params = LinearLayout.LayoutParams(size, size)
+        params.setMargins(dp(4), dp(4), dp(4), dp(4))
+        view.layoutParams = params
+        return view
+    }
+
+    private fun dpad(): View {
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            isMotionEventSplittingEnabled = true
+        }
+        column.addView(centeredRow(padButton("\u25B2", NativeLibrary.ButtonType.DPAD_UP, dp(42), dp(42), 13f)))
+        val middle = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            isMotionEventSplittingEnabled = true
+        }
+        middle.addView(padButt
