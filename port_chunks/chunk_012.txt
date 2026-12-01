@@ -1,1 +1,22 @@
-PLACEHOLDER
+ { onClick() }
+        }
+        val params = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        params.setMargins(0, dp(6), dp(6), 0)
+        view.layoutParams = params
+        return view
+    }
+
+    private fun row(vararg views: View): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            isMotionEventSplittingEnabled = true
+            views.forEach { addView(it) }
+        }
+
+    // ------------------------------------------------------- settings overlay
+
+    private fun panel(title: String): LinearLayout {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            s
