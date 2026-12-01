@@ -1,1 +1,18 @@
-PLACEHOLDER
+s -1…1 on both axes. */
+    private inner class StickView(
+        context: Context,
+        private val caption: String,
+        private val axisId: Int
+    ) : View(context) {
+        private val discPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x1A26C4A0 }
+        private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = dp(2).toFloat()
+            color = 0x66FFFFFF
+        }
+        private val knobPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xCC26C4A0.toInt() }
+        private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0x88FFFFFF.toInt()
+            textSize = dp(9).toFloat()
+            textAlign = Paint.Align.CENTER
+   
