@@ -905,9 +905,13 @@ class PortActivity : Activity(), SurfaceHolder.Callback {
                 gamePath?.let { portLog("game found on start: $it") }
 
                 setStatus("3DS PORT · core ready")
+                val missing = missingSysdataFiles()
                 setDetail(
                     if (gamePath == null) {
                         "native core linked · press the gear, then Game, to pick your .3ds"
+                    } else if (missing.contains("shared_font.bin")) {
+                        "${File(gamePath!!).name} · ${File(gamePath!!).length() / (1024 * 1024)} MB · " +
+                            "MISSING: ${missing.joinToString(", ")} · press Sysdata"
                     } else {
                         "${File(gamePath!!).name} · ${File(gamePath!!).length() / (1024 * 1024)} MB"
                     }
@@ -1023,6 +1027,18 @@ class PortActivity : Activity(), SurfaceHolder.Callback {
         setDetail("$files file(s) added to sysdata · now press Start")
     }
 
+    /**
+     * The core needs its `sysdata` folder to boot a game: at least `shared_font.bin`
+     * (the 3DS system font), and `keys.txt` for encrypted dumps. Returns the names of the
+     * ones that are missing (empty when everything is present).
+     */
+    private fun missingSysdataFiles(): List<String> {
+        val base = userDir ?: return listOf("shared_font.bin", "keys.txt")
+        val dir = File(base, "sysdata")
+        val needed = listOf("shared_font.bin", "keys.txt")
+        return needed.filter { !File(dir, it).isFile }
+    }
+
     private fun startCore() {
         val path = gamePath
         if (path == null) {
@@ -1045,6 +1061,23 @@ class PortActivity : Activity(), SurfaceHolder.Callback {
         if (!storageReady) {
             setDetail("storage is still starting up…")
             return
+        }
+        val missing = missingSysdataFiles()
+        if (missing.contains("shared_font.bin")) {
+            setStatus("3DS PORT · missing system files")
+            setDetail(
+                "missing: ${missing.joinToString(", ")} · " +
+                    "press Sysdata to import a zip of your sysdata folder"
+            )
+            portLog("boot blocked · missing ${missing.joinToString(", ")}")
+            return
+        }
+        if (missing.isNotEmpty()) {
+            setDetail(
+                "warning: ${missing.joinToString(", ")} missing " +
+                    "(only needed for encrypted dumps) · booting anyway"
+            )
+            portLog("booting with missing ${missing.joinToString(", ")}")
         }
         coreStarted = true
         setStatus("3DS PORT · booting")
@@ -1124,7 +1157,7 @@ class PortActivity : Activity(), SurfaceHolder.Callback {
         updateModeButtons()
         setDetail(
             if (mode == LAYOUT_SINGLE) "single screen · Swap shows the other one"
-            else "dual screen · top and bottom together"
+            else "dual screen · both screens together"
         )
     }
 
