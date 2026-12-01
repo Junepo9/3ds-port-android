@@ -1,1 +1,25 @@
-PLACEHOLDER
+      get() = try {
+            NativeLibrary.isRunning()
+        } catch (_: Throwable) {
+            false
+        }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        buildUi()
+        prepareStorage()
+    }
+
+    // ---------------------------------------------------------------- UI
+
+    private fun buildUi() {
+        val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.BLACK)
+        }
+
+        // ---- status line, and the gear that holds every non-game control
+        val bar = LinearLayout(this).apply {
+            orientation
